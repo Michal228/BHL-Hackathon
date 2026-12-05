@@ -28,6 +28,21 @@ def test_context_changes_cost_and_encoding_is_stable(ac_model):
     assert arith.decode_text(b"\x20", 0) == ""
 
 
+@pytest.mark.parametrize(
+    "text, payload, bit_count",
+    [
+        ("Tamka 12 w wodzie", "1c", 7),
+        ("ul. X🚒", "7ef895e262892ab5f5a6b940", 91),
+        ("Tamka\t12\r\n", "a961807176ed85c9723c80", 83),
+    ],
+)
+def test_wire_payload_compatibility(ac_model, text, payload, bit_count):
+    data = bytes.fromhex(payload)
+    assert arith.encode_text(text) == data
+    assert arith.cost_bits(text) == bit_count
+    assert arith.decode_text(data, len(text.split())) == text
+
+
 def test_bad_sha_and_model_leave_current_model_intact(ac_model, tmp_path):
     with pytest.raises(ValueError, match="SHA-256"):
         arith.configure_model(ac_model, "0" * 64)
