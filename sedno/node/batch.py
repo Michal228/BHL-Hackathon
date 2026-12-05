@@ -14,6 +14,7 @@ from pathlib import Path
 
 from sedno.agents.shrink import skroc, slowa
 from sedno.common.llm import ROOT, VAR
+from sedno.common.stats import staty
 
 DEFAULT_INPUTS = (ROOT / "data" / "pl_wezwania.jsonl", ROOT / "tests" / "fixtures" / "wezwania.jsonl")
 
@@ -36,8 +37,8 @@ async def main(path: Path | None, n: int | None, out: Path) -> None:
             rec = {"id": r["id"], **asdict(w)}
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             f.flush()
-            zach = sum(o["ocena"] == "zachowany" for o in w.oceny.get(
-                w.wariant + ("" if w.runda <= 1 else f"_r{w.runda}"), []))
+            zg = staty(w, w.skrot.encode("utf-8"))["zgodnosc"]
+            zach = zg["zachowane"]
             print(f"{r['id']}: {slowa(w.oryginal)}→{slowa(w.skrot)} słów · {w.wariant} r{w.runda} · "
                   f"{zach}/{len(w.fakty)} faktów · {w.czasy.get('razem', 0):.1f}s\n"
                   f"   {w.skrot}\n   odrzucone: {w.odrzucone}", file=sys.stderr)
