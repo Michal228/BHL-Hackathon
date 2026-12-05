@@ -7,7 +7,12 @@ Zasady:
 - Usuń: emocje, powtórzenia, prośby, opisy dojścia, słowa bez informacji.
 - Zamieniaj długie wyrażenia na krótsze o tym samym znaczeniu ("kobieta w ciąży" → "ciężarna",
   "nie mogą się wydostać" → "uwięzieni", "starsza pani" → "seniorka"). Liczby zapisuj cyframi.
-- Negacje i niepewność zostawiaj wprost: "nikogo w środku" ≠ "nie wiadomo czy ktoś jest w środku".
+- Negacje i niepewność zostawiaj wprost: "nikogo w środku" ≠ "nie wiadomo czy ktoś jest w środku",
+  "chyba oddycha" ≠ "oddycha".
+- Adres przepisz DOKŁADNIE, litera w literę, w mianowniku ("na Tamce 12" → "tamka 12"). Nie zmieniaj
+  nazw ulic. Gdy zgłaszający jest gdzie indziej niż zdarzenie, podaj miejsce zdarzenia, a adres
+  zgłaszającego tylko jako "zgłasza z ...".
+- Przybliżenia zostają przybliżeniami: "kilkunastu" ≠ "12", "około 40 lat" → "ok 40 lat".
 - Nie dodawaj niczego, czego nie ma w tekście. Nie zgaduj diagnoz.
 - Pisz małymi literami, bez kropek i przecinków.
 
