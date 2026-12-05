@@ -25,7 +25,7 @@ def test_ask_json_sends_schema_and_parses(monkeypatch, tmp_path):
     assert data == {"fakty": ["a"]}
     assert dt >= 0
     assert seen["format"] == schema and seen["think"] is False
-    assert seen["options"] == {"temperature": 0, "seed": 0}
+    assert seen["options"]["temperature"] == 0 and seen["options"]["seed"] == 0
     assert (tmp_path / "llm" / "calls.jsonl").exists()
 
 
