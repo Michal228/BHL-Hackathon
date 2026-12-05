@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "word_unigram": {"12": 4, "Tamka": 10, "uwięzieni": 7, "ranny": 5, "w": 12, "wodzie": 4},
+  "word_bigram": {"": {"Tamka": 3}, "Tamka": {"12": 3}, "w": {"wodzie": 9}},
+  "byte_contexts": {"": {"97": 4, "256": 2}, "61": {"256": 2}, "5461": {"109": 3}}
+}

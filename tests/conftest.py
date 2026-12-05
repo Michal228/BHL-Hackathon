@@ -1,0 +1,14 @@
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from sedno.common import arith
+
+
+@pytest.fixture
+def ac_model(monkeypatch):
+    path = Path(__file__).with_name("fixtures") / "ac_model.json"
+    monkeypatch.setattr(arith, "_model", None)
+    arith.configure_model(path, hashlib.sha256(path.read_bytes()).hexdigest())
+    return path
