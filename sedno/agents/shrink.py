@@ -1,0 +1,269 @@
+"""Skracacz + Weryfikator (architecture §2.1–2.2). Used by the node and by the services.
+
+Flow of `skroc(tekst)`:
+  1. Skracacz (3 variants) and Weryfikator-fakty (fact list, never sees the variants) run in parallel.
+  2. Weryfikator-porownanie checks every distinct variant against the fact list (in parallel).
+  3. Code picks the shortest variant that keeps every fact and adds nothing.
+  4. None passed -> round 2: Skracacz gets the list of what was lost. Still none -> send the
+     original (N2). Any LLM failure also ends with the original: nothing is ever lost.
+
+`on_event` (optional) receives a dict for every agent step, so the ACP server can show each step
+as a separate tool_call. It may be a plain function or a coroutine function.
+"""
+from __future__ import annotations
+
+import asyncio
+import inspect
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+from sedno.common import llm
+
+PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
+WARIANTY = ("zwiezly", "krotki", "minimalny")
+OCENY = ("zachowany", "zmieniony", "brak")
+
+SCHEMA_SKRACACZ = {
+    "type": "object",
+    "properties": {w: {"type": "string"} for w in WARIANTY},
+    "required": list(WARIANTY),
+}
+SCHEMA_FAKTY = {
+    "type": "object",
+    "properties": {"fakty": {"type": "array", "items": {"type": "string"}}},
+    "required": ["fakty"],
+}
+SCHEMA_POROWNANIE = {
+    "type": "object",
+    "properties": {
+        "oceny": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "nr": {"type": "integer"},
+                    "ocena": {"type": "string", "enum": list(OCENY)},
+                    "fragment": {"type": "string"},
+                },
+                "required": ["nr", "ocena", "fragment"],
+            },
+        },
+        "dodane": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["oceny", "dodane"],
+}
+
+Event = dict[str, Any]
+OnEvent = Callable[[Event], Awaitable[None] | None] | None
+
+
+@dataclass
+class WynikSkrotu:
+    oryginal: str
+    skrot: str                      # tekst do wysłania
+    wariant: str                    # zwiezly|krotki|minimalny|oryginal
+    fakty: list[str]
+    oceny: dict[str, list[dict]]    # wariant -> [{fakt, ocena, fragment}]
+    odrzucone: dict[str, list[str]] # wariant -> czego brakuje / co dodał
+    runda: int
+    czasy: dict[str, float] = field(default_factory=dict)
+
+
+def _prompt(name: str) -> str:
+    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+
+
+def _norm(s: str) -> str:
+    return " ".join(str(s).split())
+
+
+def slowa(s: str) -> int:
+    return len(s.split())
+
+
+async def _emit(on_event: OnEvent, **ev: Any) -> None:
+    if on_event is None:
+        return
+    try:
+        res = on_event(ev)
+        if inspect.isawaitable(res):
+            await res
+    except Exception:  # a broken UI callback must never break the pipeline
+        pass
+
+
+# --- agents -----------------------------------------------------------------------------------
+
+async def skracacz(tekst: str, braki: list[str] | None = None) -> tuple[dict[str, str], float]:
+    user = f'Wezwanie: "{_norm(tekst)}"'
+    if braki:
+        user += "\n\nPoprzedni skrót zgubił: " + "; ".join(braki) + ". Uwzględnij to."
+    data, dt = await llm.ask_json(_prompt("skracacz"), user, SCHEMA_SKRACACZ, name="skracacz")
+    warianty = {w: _norm(data.get(w, "")) for w in WARIANTY}
+    return {w: t for w, t in warianty.items() if t}, dt
+
+
+async def fakty(tekst: str) -> tuple[list[str], float]:
+    data, dt = await llm.ask_json(
+        _prompt("weryfikator_fakty"), f'Wezwanie: "{_norm(tekst)}"', SCHEMA_FAKTY, name="fakty"
+    )
+    out = [_norm(f) for f in data.get("fakty", []) if _norm(f)]
+    return list(dict.fromkeys(out)), dt  # drop duplicates, keep order
+
+
+async def porownaj(lista_faktow: list[str], skrot: str) -> tuple[list[dict], list[str], float]:
+    """Return (oceny [{fakt, ocena, fragment}] in fact order, dodane, seconds)."""
+    numbered = "\n".join(f"{i}. {f}" for i, f in enumerate(lista_faktow, 1))
+    user = f"Fakty:\n{numbered}\n\nSkrót: \"{skrot}\""
+    data, dt = await llm.ask_json(
+        _prompt("weryfikator_porownanie"), user, SCHEMA_POROWNANIE, name="porownanie"
+    )
+    by_nr: dict[int, dict] = {}
+    for o in data.get("oceny", []):
+        try:
+            by_nr.setdefault(int(o.get("nr")), o)
+        except (TypeError, ValueError):
+            continue
+    oceny = []
+    for i, f in enumerate(lista_faktow, 1):
+        o = by_nr.get(i, {})
+        ocena = o.get("ocena") if o.get("ocena") in OCENY else "brak"  # unrated fact = missing
+        oceny.append({"fakt": f, "ocena": ocena, "fragment": _norm(o.get("fragment", ""))})
+    dodane = [_norm(d) for d in data.get("dodane", []) if _norm(d)]
+    return oceny, dodane, dt
+
+
+# --- pure logic (no LLM) ----------------------------------------------------------------------
+
+def problemy(oceny: list[dict], dodane: list[str]) -> list[str]:
+    """Human-readable reasons a variant fails; empty list = variant passes."""
+    out = [f"{o['ocena']}: {o['fakt']}" for o in oceny if o["ocena"] != "zachowany"]
+    out += [f"dodane: {d}" for d in dodane]
+    return out
+
+
+def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]]) -> str | None:
+    """Shortest passing variant (words, then chars, then WARIANTY order)."""
+    ok = [w for w in warianty if w in wyniki and not wyniki[w]]
+    if not ok:
+        return None
+    order = {w: i for i, w in enumerate(WARIANTY)}
+    return min(ok, key=lambda w: (slowa(warianty[w]), len(warianty[w]), -order.get(w, 0)))
+
+
+def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
+    """What round 1 lost, for the round-2 prompt (facts lost by any variant, plus additions)."""
+    out: list[str] = []
+    for reasons in wyniki.values():
+        for r in reasons:
+            kind, _, what = r.partition(": ")
+            item = f"nie dodawaj „{what}”" if kind == "dodane" else what
+            if item not in out:
+                out.append(item)
+    return out
+
+
+# --- orchestration ----------------------------------------------------------------------------
+
+async def _runda(
+    nr: int, lista_faktow: list[str], warianty: dict[str, str], on_event: OnEvent
+) -> tuple[dict[str, list[dict]], dict[str, list[str]], float]:
+    """Verify all distinct variant texts in parallel. Returns (oceny, problemy, seconds)."""
+    await _emit(on_event, krok="porownanie", faza="start", runda=nr)
+    t0 = time.perf_counter()
+    unique = list(dict.fromkeys(warianty.values()))
+    results = await asyncio.gather(*(porownaj(lista_faktow, t) for t in unique))
+    by_text = dict(zip(unique, results))
+    oceny = {w: by_text[t][0] for w, t in warianty.items()}
+    wyniki = {w: problemy(by_text[t][0], by_text[t][1]) for w, t in warianty.items()}
+    dt = time.perf_counter() - t0
+    await _emit(
+        on_event, krok="porownanie", faza="koniec", runda=nr, s=dt,
+        werdykty={w: {"przechodzi": not p, "problemy": p} for w, p in wyniki.items()},
+    )
+    return oceny, wyniki, dt
+
+
+def _oryginal(tekst: str, lista_faktow: list[str], oceny, odrzucone, runda, czasy) -> WynikSkrotu:
+    return WynikSkrotu(
+        oryginal=tekst, skrot=tekst, wariant="oryginal", fakty=lista_faktow,
+        oceny=oceny, odrzucone=odrzucone, runda=runda, czasy=czasy,
+    )
+
+
+async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
+    tekst = _norm(tekst)
+    if not tekst:
+        raise ValueError("pusty tekst")
+    rundy_max = int(llm.config().get("rundy_max", 2))
+    t_start = time.perf_counter()
+    czasy: dict[str, float] = {}
+    oceny_all: dict[str, list[dict]] = {}
+    odrzucone: dict[str, list[str]] = {}
+    lista_faktow: list[str] = []
+    runda = 0
+
+    def done(w: WynikSkrotu) -> WynikSkrotu:
+        w.czasy["razem"] = time.perf_counter() - t_start
+        return w
+
+    try:
+        # Step 1: Skracacz ‖ Fakty
+        await _emit(on_event, krok="skracacz", faza="start", runda=1)
+        await _emit(on_event, krok="fakty", faza="start", runda=1)
+
+        async def run_skracacz():
+            r = await skracacz(tekst)
+            await _emit(on_event, krok="skracacz", faza="koniec", runda=1, s=r[1], warianty=r[0])
+            return r
+
+        async def run_fakty():
+            r = await fakty(tekst)
+            await _emit(on_event, krok="fakty", faza="koniec", runda=1, s=r[1], fakty=r[0])
+            return r
+
+        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"]) = await asyncio.gather(
+            run_skracacz(), run_fakty()
+        )
+        if not lista_faktow or not warianty:
+            reason = "Weryfikator nie wypisał faktów" if not lista_faktow else "Skracacz nic nie zwrócił"
+            await _emit(on_event, krok="wybor", faza="koniec", wariant="oryginal", powod=reason)
+            return done(_oryginal(tekst, lista_faktow, {}, {"_blad": [reason]}, 1, czasy))
+
+        for runda in range(1, rundy_max + 1):
+            if runda > 1:
+                braki = braki_do_poprawy(poprzednie)
+                await _emit(on_event, krok="skracacz", faza="start", runda=runda, braki=braki)
+                warianty, dt = await skracacz(tekst, braki)
+                czasy[f"skracacz_r{runda}"] = dt
+                await _emit(on_event, krok="skracacz", faza="koniec", runda=runda, s=dt,
+                            warianty=warianty)
+                if not warianty:
+                    break
+            oceny, wyniki, dt = await _runda(runda, lista_faktow, warianty, on_event)
+            czasy["porownanie" if runda == 1 else f"porownanie_r{runda}"] = dt
+            suffix = "" if runda == 1 else f"_r{runda}"
+            for w in warianty:
+                oceny_all[w + suffix] = oceny[w]
+                if wyniki[w]:
+                    odrzucone[w + suffix] = wyniki[w]
+            best = wybierz(warianty, wyniki)
+            if best:
+                await _emit(on_event, krok="wybor", faza="koniec", runda=runda, wariant=best,
+                            skrot=warianty[best])
+                return done(WynikSkrotu(
+                    oryginal=tekst, skrot=warianty[best], wariant=best, fakty=lista_faktow,
+                    oceny=oceny_all, odrzucone=odrzucone, runda=runda, czasy=czasy,
+                ))
+            poprzednie = wyniki
+
+        await _emit(on_event, krok="wybor", faza="koniec", runda=runda, wariant="oryginal",
+                    powod=f"żaden wariant nie przeszedł po {runda} rundach")
+        return done(_oryginal(tekst, lista_faktow, oceny_all, odrzucone, runda, czasy))
+
+    except llm.LLMError as e:
+        await _emit(on_event, krok="wybor", faza="blad", wariant="oryginal", blad=str(e))
+        odrzucone["_blad"] = [str(e)]
+        return done(_oryginal(tekst, lista_faktow, oceny_all, odrzucone, runda, czasy))
