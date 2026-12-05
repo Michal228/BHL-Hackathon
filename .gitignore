@@ -13,3 +13,6 @@ cache/
 # Streamlit agent skills (environment-specific symlinks; recreate with: streamlit skills --yes)
 .agents/skills/developing-with-streamlit
 .claude/skills/developing-with-streamlit
+
+# runtime state (logs, results, eter frames)
+var/

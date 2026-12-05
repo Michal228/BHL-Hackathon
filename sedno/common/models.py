@@ -1,3 +1,6 @@
+"""Shared contracts (architecture §9.1). FROZEN: do not change without the whole team."""
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import IntEnum
 
