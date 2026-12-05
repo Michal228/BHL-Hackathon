@@ -1,0 +1,207 @@
+{
+  "total_dataset": 50,
+  "measured": 5,
+  "coverage_pct": 10.0,
+  "raw_utf8_bytes": 1319,
+  "packet_bytes": 554,
+  "byte_reduction_pct": 58.0,
+  "mean_word_reduction_pct": 44.62,
+  "mean_fact_preservation_pct": 100.0,
+  "utf8_airtime_s": 65.938,
+  "sedno_airtime_s": 28.287,
+  "utf8_frames": 29,
+  "sedno_frames": 13,
+  "time_p50_s": 42.21,
+  "time_p95_s": 193.37,
+  "rounds": {
+    "round_1": 4,
+    "round_2": 0,
+    "original_fallback": 1
+  },
+  "rows": [
+    {
+      "id": "DRM-TRAIN-13",
+      "original": "Halo... proszę, niech ktoś to zapisze. Klecin 12, Impasse Chretien, przedłużenie Klecin 12. Tu potrzebujemy jedzenia i wody, naprawdę. Jesteśmy głodni, jesteśmy chorzy. Już mówimy, że umieramy z głodu, bo tak to wygląda. Proszę, woda i jedzenie, pod ten adres.",
+      "short": "Klecin 12, Impasse Chretien, przedl. Klecin 12. Potrzebujemy jedzenia i wody. Głodni, chorzy. Umieramy z głodu.",
+      "original_words": 40,
+      "short_words": 16,
+      "original_bytes": 274,
+      "packet_bytes": 87,
+      "word_reduction_pct": 60.0,
+      "byte_reduction_pct": 68.25,
+      "fact_preservation": 1.0,
+      "fact_count": 5,
+      "variant": "krotki",
+      "round": 1,
+      "rejected": {
+        "zwiezly": [
+          "Osoby zgłaszają, że umierają z głodu."
+        ],
+        "krotki": [],
+        "minimalny": [
+          "Osoby zgłaszają, że umierają z głodu."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 9.916617124981713,
+        "porownanie_1": 27.292778707982507
+      },
+      "utf8_frames": 6,
+      "sedno_frames": 2,
+      "utf8_airtime_s": 13.648,
+      "sedno_airtime_s": 4.44
+    },
+    {
+      "id": "DRM-TRAIN-82",
+      "original": "Halo, słucham Radia Dabon i chcę powiedzieć, że my tutaj też potrzebujemy pomocy. Lekarzy, przede wszystkim lekarzy. To jest okolica Dabon, blisko Leogane. Nie możemy się przemieścić, nie mamy paliwa. Proszę, potrzebujemy pomocy właśnie tutaj, w Dabon.",
+      "short": "Halo, słucham Radia Dabon. Potrzebuję lekarzy. Okolica Dabon, blisko Leogane. Nie możemy się przemieścić, bo brak paliwa.",
+      "original_words": 37,
+      "short_words": 17,
+      "original_bytes": 264,
+      "packet_bytes": 94,
+      "word_reduction_pct": 54.05,
+      "byte_reduction_pct": 64.39,
+      "fact_preservation": 1.0,
+      "fact_count": 3,
+      "variant": "zwiezly",
+      "round": 1,
+      "rejected": {
+        "zwiezly": [],
+        "krotki": [
+          "zapisz zwykłą polszczyzną, nie samymi wielkimi literami"
+        ],
+        "minimalny": [
+          "Lokalizacja to okolica Dabon, blisko Leogane.",
+          "Brak możliwości przemieszczania się z powodu braku paliwa.",
+          "zapisz zwykłą polszczyzną, nie samymi wielkimi literami"
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 10.285422749991994,
+        "porownanie_1": 31.92502958298428
+      },
+      "utf8_frames": 6,
+      "sedno_frames": 2,
+      "utf8_airtime_s": 13.32,
+      "sedno_airtime_s": 4.604
+    },
+    {
+      "id": "DRM-TRAIN-89",
+      "original": "Halo, pożar! Fabryka się pali, nasza fabryka przy drodze na lotnisko, koło Sogebank. Proszę to zapisać: droga na lotnisko, Sogebank. Ogień zaczyna zajmować kilka domów obok. W tych domach zostały dokumenty. Proszę, przyjedźcie nam pomóc, ogień przechodzi na domy!",
+      "short": "Pożar fabryka przy drodze na lotnisko koło Sogebank. Ogień zajmuje kilka domów obok. W domach dokumenty. Proszę o pomoc, ogień przechodzi na domy.",
+      "original_words": 39,
+      "short_words": 23,
+      "original_bytes": 276,
+      "packet_bytes": 109,
+      "word_reduction_pct": 41.03,
+      "byte_reduction_pct": 60.51,
+      "fact_preservation": 1.0,
+      "fact_count": 6,
+      "variant": "krotki",
+      "round": 1,
+      "rejected": {
+        "zwiezly": [
+          "Ogień zaczął zajmować kilka domów obok fabryki.",
+          "Ogień przechodzi na domy."
+        ],
+        "krotki": [],
+        "minimalny": [
+          "Ogień zaczął zajmować kilka domów obok fabryki.",
+          "Ogień przechodzi na domy."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 22.718576166022103,
+        "porownanie_1": 59.02941133303102
+      },
+      "utf8_frames": 6,
+      "sedno_frames": 3,
+      "utf8_airtime_s": 13.812,
+      "sedno_airtime_s": 5.923
+    },
+    {
+      "id": "DRM-TRAIN-101",
+      "original": "Halo... jesteśmy w La Plaine. Nasz dom jest zniszczony, nie mamy gdzie być, od wtorku śpimy na ulicy. Od wtorku. Nie mamy już siły, umieramy z głodu i pragnienia. Proszę, potrzebujemy jedzenia i wody, nie możemy już tego znieść. Czekamy na pomoc i nie wiemy, kiedy przyjdzie. Proszę nas nie pominąć.",
+      "short": "Halo... jesteśmy w La Plaine. Nasz dom jest zniszczony, nie mamy gdzie być, od wtorku śpimy na ulicy. Od wtorku. Nie mamy już siły, umieramy z głodu i pragnienia. Proszę, potrzebujemy jedzenia i wody, nie możemy już tego znieść. Czekamy na pomoc i nie wiemy, kiedy przyjdzie. Proszę nas nie pominąć.",
+      "original_words": 51,
+      "short_words": 51,
+      "original_bytes": 313,
+      "packet_bytes": 202,
+      "word_reduction_pct": 0.0,
+      "byte_reduction_pct": 35.46,
+      "fact_preservation": null,
+      "fact_count": 12,
+      "variant": "oryginal",
+      "round": 2,
+      "rejected": {
+        "zwiezly": [
+          "Ratownicy nie mają miejsca do spania."
+        ],
+        "krotki": [
+          "Ratownicy nie mają miejsca do spania.",
+          "Ratownicy czekają na pomoc."
+        ],
+        "minimalny": [
+          "Ratownicy nie mają miejsca do spania.",
+          "Ratownicy czekają na pomoc."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 23.073139082989655,
+        "porownanie_1": 79.91342691599857,
+        "skracacz_2": 13.800558000046294,
+        "porownanie_2": 76.58152574999258
+      },
+      "utf8_frames": 7,
+      "sedno_frames": 4,
+      "utf8_airtime_s": 15.786,
+      "sedno_airtime_s": 9.699
+    },
+    {
+      "id": "DRM-TRAIN-103",
+      "original": "Halo, proszę szybko, pali się kościół Perpetuel Secours. Powtarzam, Perpetuel Secours, tam jest pożar. Potrzebni są strażacy. Proszę ich przysłać do tego kościoła, proszę szybko.",
+      "short": "Pożar kościoła Perpetuel Secours. Potrzebni strażacy. Przesłać szybko.",
+      "original_words": 25,
+      "short_words": 8,
+      "original_bytes": 192,
+      "packet_bytes": 62,
+      "word_reduction_pct": 68.0,
+      "byte_reduction_pct": 67.71,
+      "fact_preservation": 1.0,
+      "fact_count": 3,
+      "variant": "krotki",
+      "round": 1,
+      "rejected": {
+        "zwiezly": [],
+        "krotki": [],
+        "minimalny": [
+          "Proszę przysłać strażacy do kościoła Perpetuel Secours szybko."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 11.41469512495678,
+        "porownanie_1": 28.308198540995363
+      },
+      "utf8_frames": 4,
+      "sedno_frames": 2,
+      "utf8_airtime_s": 9.372,
+      "sedno_airtime_s": 3.621
+    }
+  ],
+  "byte_model_benchmark": {
+    "all": {
+      "messages": 50,
+      "raw_utf8_bytes": 12649,
+      "packet_bytes": 8563,
+      "byte_reduction_pct": 32.3,
+      "decode_errors": 0
+    },
+    "held_out": {
+      "messages": 10,
+      "raw_utf8_bytes": 2507,
+      "packet_bytes": 1698,
+      "byte_reduction_pct": 32.27,
+      "decode_errors": 0
+    }
+  }
+}

@@ -1,0 +1,685 @@
+{
+  "summary": {
+    "all": {
+      "messages": 5,
+      "raw_utf8_bytes": 1319,
+      "packet_bytes": 554,
+      "loss_count": 0
+    },
+    "train": {
+      "messages": 5,
+      "raw_utf8_bytes": 1319,
+      "packet_bytes": 554,
+      "loss_count": 0
+    },
+    "llm": {
+      "round_1": 4,
+      "round_2": 0,
+      "original_fallback": 1
+    }
+  },
+  "rows": [
+    {
+      "id": "DRM-TRAIN-13",
+      "lossless": true,
+      "raw_utf8_bytes": 274,
+      "transmitted_utf8_bytes": 113,
+      "ac_payload_bytes": 74,
+      "packet_bytes": 87,
+      "saved_bytes": 187,
+      "reduction_percent": 68.25,
+      "variant": "krotki",
+      "round": 1,
+      "short_text": "Klecin 12, Impasse Chretien, przedl. Klecin 12. Potrzebujemy jedzenia i wody. Głodni, chorzy. Umieramy z głodu.",
+      "facts": [
+        "Adres wezwania to Klecin 12, Impasse Chretien, przedłużenie Klecin 12.",
+        "Osoby potrzebują jedzenia i wody.",
+        "Osoby są głodne.",
+        "Osoby są chore.",
+        "Osoby zgłaszają, że umierają z głodu."
+      ],
+      "grades": {
+        "zwiezly": [
+          {
+            "fakt": "Adres wezwania to Klecin 12, Impasse Chretien, przedłużenie Klecin 12.",
+            "fragment": "Klecin 12, Impasse Chretien, przedl. Klecin 12.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby potrzebują jedzenia i wody.",
+            "fragment": "Potrzebujemy jedzenia i wody.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby są głodne.",
+            "fragment": "",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby są chore.",
+            "fragment": "",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby zgłaszają, że umierają z głodu.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          }
+        ],
+        "krotki": [
+          {
+            "fakt": "Adres wezwania to Klecin 12, Impasse Chretien, przedłużenie Klecin 12.",
+            "fragment": "Klecin 12, Impasse Chretien, przedl. Klecin 12.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby potrzebują jedzenia i wody.",
+            "fragment": "Potrzebujemy jedzenia i wody.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby są głodne.",
+            "fragment": "Głodni,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby są chore.",
+            "fragment": "chorzy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby zgłaszają, że umierają z głodu.",
+            "fragment": "Umieramy z głodu.",
+            "ocena": "zachowany"
+          }
+        ],
+        "minimalny": [
+          {
+            "fakt": "Adres wezwania to Klecin 12, Impasse Chretien, przedłużenie Klecin 12.",
+            "fragment": "Klecin 12, Impasse Chretien, przedl. Klecin 12.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby potrzebują jedzenia i wody.",
+            "fragment": "Potrzebujemy jedzenia i wody.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby są głodne.",
+            "fragment": "Głodni,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby są chore.",
+            "fragment": "chorzy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Osoby zgłaszają, że umierają z głodu.",
+            "fragment": "",
+            "ocena": "brak"
+          }
+        ]
+      },
+      "rejected": {
+        "zwiezly": [
+          "Osoby zgłaszają, że umierają z głodu."
+        ],
+        "krotki": [],
+        "minimalny": [
+          "Osoby zgłaszają, że umierają z głodu."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 9.916617124981713,
+        "porownanie_1": 27.292778707982507
+      },
+      "semantic_verified": true,
+      "used_original_fallback": false
+    },
+    {
+      "id": "DRM-TRAIN-82",
+      "lossless": true,
+      "raw_utf8_bytes": 264,
+      "transmitted_utf8_bytes": 127,
+      "ac_payload_bytes": 81,
+      "packet_bytes": 94,
+      "saved_bytes": 170,
+      "reduction_percent": 64.39,
+      "variant": "zwiezly",
+      "round": 1,
+      "short_text": "Halo, słucham Radia Dabon. Potrzebuję lekarzy. Okolica Dabon, blisko Leogane. Nie możemy się przemieścić, bo brak paliwa.",
+      "facts": [
+        "Wymagana pomoc medyczna, w szczególności lekarzy.",
+        "Lokalizacja to okolica Dabon, blisko Leogane.",
+        "Brak możliwości przemieszczania się z powodu braku paliwa."
+      ],
+      "grades": {
+        "zwiezly": [
+          {
+            "fakt": "Wymagana pomoc medyczna, w szczególności lekarzy.",
+            "fragment": "Potrzebuję lekarzy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Lokalizacja to okolica Dabon, blisko Leogane.",
+            "fragment": "Okolica Dabon, blisko Leogane.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Brak możliwości przemieszczania się z powodu braku paliwa.",
+            "fragment": "Nie możemy się przemieścić, bo brak paliwa.",
+            "ocena": "zachowany"
+          }
+        ],
+        "krotki": [
+          {
+            "fakt": "Wymagana pomoc medyczna, w szczególności lekarzy.",
+            "fragment": "LECARZY.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Lokalizacja to okolica Dabon, blisko Leogane.",
+            "fragment": "DABON, LEOGANE.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Brak możliwości przemieszczania się z powodu braku paliwa.",
+            "fragment": "BRAK PALIWA. NIE MOGEMY SIĘ PRZEMIESZCIC.",
+            "ocena": "zachowany"
+          }
+        ],
+        "minimalny": [
+          {
+            "fakt": "Wymagana pomoc medyczna, w szczególności lekarzy.",
+            "fragment": "LECARZY.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Lokalizacja to okolica Dabon, blisko Leogane.",
+            "fragment": "DABON.",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "Brak możliwości przemieszczania się z powodu braku paliwa.",
+            "fragment": "BRAK PALIWA.",
+            "ocena": "zmieniony"
+          }
+        ]
+      },
+      "rejected": {
+        "zwiezly": [],
+        "krotki": [
+          "zapisz zwykłą polszczyzną, nie samymi wielkimi literami"
+        ],
+        "minimalny": [
+          "Lokalizacja to okolica Dabon, blisko Leogane.",
+          "Brak możliwości przemieszczania się z powodu braku paliwa.",
+          "zapisz zwykłą polszczyzną, nie samymi wielkimi literami"
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 10.285422749991994,
+        "porownanie_1": 31.92502958298428
+      },
+      "semantic_verified": true,
+      "used_original_fallback": false
+    },
+    {
+      "id": "DRM-TRAIN-89",
+      "lossless": true,
+      "raw_utf8_bytes": 276,
+      "transmitted_utf8_bytes": 152,
+      "ac_payload_bytes": 96,
+      "packet_bytes": 109,
+      "saved_bytes": 167,
+      "reduction_percent": 60.51,
+      "variant": "krotki",
+      "round": 1,
+      "short_text": "Pożar fabryka przy drodze na lotnisko koło Sogebank. Ogień zajmuje kilka domów obok. W domach dokumenty. Proszę o pomoc, ogień przechodzi na domy.",
+      "facts": [
+        "Wysyłka wezwania dotyczy pożaru w fabryce.",
+        "Fabryka znajduje się przy drodze na lotnisko.",
+        "Fabryka położona jest koło Sogebank.",
+        "Ogień zaczął zajmować kilka domów obok fabryki.",
+        "W domach obok fabryki znajdują się dokumenty.",
+        "Ogień przechodzi na domy."
+      ],
+      "grades": {
+        "zwiezly": [
+          {
+            "fakt": "Wysyłka wezwania dotyczy pożaru w fabryce.",
+            "fragment": "Pożar fabryka... (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Fabryka znajduje się przy drodze na lotnisko.",
+            "fragment": "...przy drodze na lotnisko... (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Fabryka położona jest koło Sogebank.",
+            "fragment": "...koło Sogebank. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ogień zaczął zajmować kilka domów obok fabryki.",
+            "fragment": "Ogień zajmuje domy obok. (zmieniony)",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "W domach obok fabryki znajdują się dokumenty.",
+            "fragment": "W nich dokumenty. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ogień przechodzi na domy.",
+            "fragment": "Proszę o pomoc. (brak)",
+            "ocena": "brak"
+          }
+        ],
+        "krotki": [
+          {
+            "fakt": "Wysyłka wezwania dotyczy pożaru w fabryce.",
+            "fragment": "Pożar fabryka... (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Fabryka znajduje się przy drodze na lotnisko.",
+            "fragment": "...przy drodze na lotnisko... (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Fabryka położona jest koło Sogebank.",
+            "fragment": "...koło Sogebank. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ogień zaczął zajmować kilka domów obok fabryki.",
+            "fragment": "Ogień zajmuje kilka domów obok. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "W domach obok fabryki znajdują się dokumenty.",
+            "fragment": "W domach dokumenty. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ogień przechodzi na domy.",
+            "fragment": "...ogień przechodzi na domy. (zachowany)",
+            "ocena": "zachowany"
+          }
+        ],
+        "minimalny": [
+          {
+            "fakt": "Wysyłka wezwania dotyczy pożaru w fabryce.",
+            "fragment": "Pożar fabryka... (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Fabryka znajduje się przy drodze na lotnisko.",
+            "fragment": "...przy drodze na lotnisko... (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Fabryka położona jest koło Sogebank.",
+            "fragment": "...koło Sogebank. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ogień zaczął zajmować kilka domów obok fabryki.",
+            "fragment": "Ogień zajmuje domy obok. (zmieniony)",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "W domach obok fabryki znajdują się dokumenty.",
+            "fragment": "W nich dokumenty. (zachowany)",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ogień przechodzi na domy.",
+            "fragment": "Proszę o pomoc. (brak)",
+            "ocena": "brak"
+          }
+        ]
+      },
+      "rejected": {
+        "zwiezly": [
+          "Ogień zaczął zajmować kilka domów obok fabryki.",
+          "Ogień przechodzi na domy."
+        ],
+        "krotki": [],
+        "minimalny": [
+          "Ogień zaczął zajmować kilka domów obok fabryki.",
+          "Ogień przechodzi na domy."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 22.718576166022103,
+        "porownanie_1": 59.02941133303102
+      },
+      "semantic_verified": true,
+      "used_original_fallback": false
+    },
+    {
+      "id": "DRM-TRAIN-101",
+      "lossless": true,
+      "raw_utf8_bytes": 313,
+      "transmitted_utf8_bytes": 313,
+      "ac_payload_bytes": 189,
+      "packet_bytes": 202,
+      "saved_bytes": 111,
+      "reduction_percent": 35.46,
+      "variant": "oryginal",
+      "round": 2,
+      "short_text": "Halo... jesteśmy w La Plaine. Nasz dom jest zniszczony, nie mamy gdzie być, od wtorku śpimy na ulicy. Od wtorku. Nie mamy już siły, umieramy z głodu i pragnienia. Proszę, potrzebujemy jedzenia i wody, nie możemy już tego znieść. Czekamy na pomoc i nie wiemy, kiedy przyjdzie. Proszę nas nie pominąć.",
+      "facts": [
+        "Lokalizacja zdarzenia to La Plaine.",
+        "Dom ratowników został zniszczony.",
+        "Ratownicy nie mają miejsca do spania.",
+        "Od wtorku ratownicy śpią na ulicy.",
+        "Ratownicy nie mają już sił.",
+        "Ratownicy cierpią na głód.",
+        "Ratownicy cierpią na pragnienie.",
+        "Ratownicy potrzebują jedzenia.",
+        "Ratownicy potrzebują wody.",
+        "Ratownicy czekają na pomoc.",
+        "Ratownicy nie wiedzą, kiedy przyjdzie pomoc.",
+        "Ratownicy proszą o nie pominięcie."
+      ],
+      "grades": {
+        "zwiezly": [
+          {
+            "fakt": "Lokalizacja zdarzenia to La Plaine.",
+            "fragment": "La Plaine.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Dom ratowników został zniszczony.",
+            "fragment": "Dom zniszczony.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie mają miejsca do spania.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "Od wtorku ratownicy śpią na ulicy.",
+            "fragment": "Od wtorku śpimy na ulicy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie mają już sił.",
+            "fragment": "Brak sił.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy cierpią na głód.",
+            "fragment": "Głód,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy cierpią na pragnienie.",
+            "fragment": "pragnienie.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy potrzebują jedzenia.",
+            "fragment": "Potrzebujemy jedzenia,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy potrzebują wody.",
+            "fragment": "wody.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy czekają na pomoc.",
+            "fragment": "Czekamy na pomoc.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie wiedzą, kiedy przyjdzie pomoc.",
+            "fragment": "Nie wiemy kiedy przyjdzie.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy proszą o nie pominięcie.",
+            "fragment": "Nie pominąć.",
+            "ocena": "zachowany"
+          }
+        ],
+        "krotki": [
+          {
+            "fakt": "Lokalizacja zdarzenia to La Plaine.",
+            "fragment": "La Plaine.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Dom ratowników został zniszczony.",
+            "fragment": "Dom zniszczony.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie mają miejsca do spania.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "Od wtorku ratownicy śpią na ulicy.",
+            "fragment": "Od wtorku śpimy na ulicy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie mają już sił.",
+            "fragment": "Brak sił.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy cierpią na głód.",
+            "fragment": "Głód,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy cierpią na pragnienie.",
+            "fragment": "pragnienie.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy potrzebują jedzenia.",
+            "fragment": "Potrzebujemy jedzenia,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy potrzebują wody.",
+            "fragment": "wody.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy czekają na pomoc.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "Ratownicy nie wiedzą, kiedy przyjdzie pomoc.",
+            "fragment": "Nie wiemy kiedy przyjdzie.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy proszą o nie pominięcie.",
+            "fragment": "Nie pominąć.",
+            "ocena": "zachowany"
+          }
+        ],
+        "minimalny": [
+          {
+            "fakt": "Lokalizacja zdarzenia to La Plaine.",
+            "fragment": "La Plaine.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Dom ratowników został zniszczony.",
+            "fragment": "Dom zniszczony.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie mają miejsca do spania.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "Od wtorku ratownicy śpią na ulicy.",
+            "fragment": "Od wtorku śpimy na ulicy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy nie mają już sił.",
+            "fragment": "Brak sił.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy cierpią na głód.",
+            "fragment": "Głód,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy cierpią na pragnienie.",
+            "fragment": "pragnienie.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy potrzebują jedzenia.",
+            "fragment": "Potrzebujemy jedzenia,",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy potrzebują wody.",
+            "fragment": "wody.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy czekają na pomoc.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          },
+          {
+            "fakt": "Ratownicy nie wiedzą, kiedy przyjdzie pomoc.",
+            "fragment": "Nie wiemy kiedy przyjdzie.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Ratownicy proszą o nie pominięcie.",
+            "fragment": "Nie pominąć.",
+            "ocena": "zachowany"
+          }
+        ]
+      },
+      "rejected": {
+        "zwiezly": [
+          "Ratownicy nie mają miejsca do spania."
+        ],
+        "krotki": [
+          "Ratownicy nie mają miejsca do spania.",
+          "Ratownicy czekają na pomoc."
+        ],
+        "minimalny": [
+          "Ratownicy nie mają miejsca do spania.",
+          "Ratownicy czekają na pomoc."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 23.073139082989655,
+        "porownanie_1": 79.91342691599857,
+        "skracacz_2": 13.800558000046294,
+        "porownanie_2": 76.58152574999258
+      },
+      "semantic_verified": false,
+      "used_original_fallback": true
+    },
+    {
+      "id": "DRM-TRAIN-103",
+      "lossless": true,
+      "raw_utf8_bytes": 192,
+      "transmitted_utf8_bytes": 76,
+      "ac_payload_bytes": 49,
+      "packet_bytes": 62,
+      "saved_bytes": 130,
+      "reduction_percent": 67.71,
+      "variant": "krotki",
+      "round": 1,
+      "short_text": "Pożar kościoła Perpetuel Secours. Potrzebni strażacy. Przesłać szybko.",
+      "facts": [
+        "Pali się kościół Perpetuel Secours.",
+        "Do kościoła Perpetuel Secours potrzebni są strażacy.",
+        "Proszę przysłać strażacy do kościoła Perpetuel Secours szybko."
+      ],
+      "grades": {
+        "zwiezly": [
+          {
+            "fakt": "Pali się kościół Perpetuel Secours.",
+            "fragment": "Pali się kościół Perpetuel Secours.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Do kościoła Perpetuel Secours potrzebni są strażacy.",
+            "fragment": "Potrzebni strażacy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Proszę przysłać strażacy do kościoła Perpetuel Secours szybko.",
+            "fragment": "Proszę ich przysłać do tego kościoła, proszę szybko.",
+            "ocena": "zachowany"
+          }
+        ],
+        "krotki": [
+          {
+            "fakt": "Pali się kościół Perpetuel Secours.",
+            "fragment": "Pożar kościoła Perpetuel Secours.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Do kościoła Perpetuel Secours potrzebni są strażacy.",
+            "fragment": "Potrzebni strażacy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Proszę przysłać strażacy do kościoła Perpetuel Secours szybko.",
+            "fragment": "Przesłać szybko.",
+            "ocena": "zachowany"
+          }
+        ],
+        "minimalny": [
+          {
+            "fakt": "Pali się kościół Perpetuel Secours.",
+            "fragment": "Pożar kościoła Perpetuel Secours.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Do kościoła Perpetuel Secours potrzebni są strażacy.",
+            "fragment": "Potrzebni strażacy.",
+            "ocena": "zachowany"
+          },
+          {
+            "fakt": "Proszę przysłać strażacy do kościoła Perpetuel Secours szybko.",
+            "fragment": "",
+            "ocena": "zmieniony"
+          }
+        ]
+      },
+      "rejected": {
+        "zwiezly": [],
+        "krotki": [],
+        "minimalny": [
+          "Proszę przysłać strażacy do kościoła Perpetuel Secours szybko."
+        ]
+      },
+      "agent_seconds": {
+        "skracacz_i_fakty": 11.41469512495678,
+        "porownanie_1": 28.308198540995363
+      },
+      "semantic_verified": true,
+      "used_original_fallback": false
+    }
+  ]
+}
