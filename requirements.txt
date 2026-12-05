@@ -21,3 +21,8 @@ python-dotenv
 pytest
 # (demo smoke test; after install run: playwright install chromium)
 playwright
+
+# SEDNO node (LLM client, ACP server)
+httpx
+pyyaml
+agent-client-protocol>=1.1
