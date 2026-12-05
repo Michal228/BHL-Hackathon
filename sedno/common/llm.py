@@ -6,7 +6,7 @@
   (needs OLLAMA_NUM_PARALLEL>=2 on the Ollama side to really run in parallel).
 - Every call is logged to var/llm/calls.jsonl. NOTHING is printed to stdout: the ACP process
   uses stdout only for JSON-RPC (N7).
-- Optional on-disk cache (SEDNO_LLM_CACHE=1) for demo rehearsals; cached answers are marked
+- Optional on-disk cache (SEDNO_LLM_CACHE=1): var/llm/cache, then data/sample/llm_cache; cached answers are marked
   as source="cache" so the stats never pretend they were measured live.
 """
 from __future__ import annotations
@@ -24,6 +24,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 VAR = Path(os.getenv("SEDNO_VAR", ROOT / "var"))
+# Second-level, committed cache for the demo (skill local-llm): copy files from var/llm/cache here.
+DEMO_CACHE = ROOT / "data" / "sample" / "llm_cache"
 
 DEFAULTS: dict[str, Any] = {
     "model": "qwen3:4b",
@@ -60,11 +62,11 @@ def _log(entry: dict) -> None:
         pass  # logging must never break the pipeline
 
 
-def _cache_path(payload: dict) -> Path:
+def _cache_key(payload: dict) -> str:
     key = json.dumps(
         [payload["model"], payload["messages"], payload["format"]], ensure_ascii=False, sort_keys=True
     )
-    return VAR / "llm" / "cache" / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+    return hashlib.sha256(key.encode()).hexdigest() + ".json"
 
 
 _client: httpx.AsyncClient | None = None
@@ -104,11 +106,14 @@ async def ask_json(
     }
 
     use_cache = os.getenv("SEDNO_LLM_CACHE") == "1"
-    cpath = _cache_path(payload)
-    if use_cache and cpath.exists():
-        hit = json.loads(cpath.read_text(encoding="utf-8"))
-        _log({"name": name, "source": "cache", "s": 0.0, "model": payload["model"]})
-        return hit["data"], 0.0
+    key = _cache_key(payload)
+    cpath = VAR / "llm" / "cache" / key
+    if use_cache:
+        for path in (cpath, DEMO_CACHE / key):
+            if path.exists():
+                hit = json.loads(path.read_text(encoding="utf-8"))
+                _log({"name": name, "source": "cache", "s": 0.0, "model": payload["model"]})
+                return hit["data"], 0.0
 
     url = cfg["ollama"].rstrip("/") + "/api/chat"
     t0 = time.perf_counter()
@@ -134,7 +139,10 @@ async def ask_json(
         })
         if use_cache:
             cpath.parent.mkdir(parents=True, exist_ok=True)
-            cpath.write_text(json.dumps({"data": data}, ensure_ascii=False), encoding="utf-8")
+            cpath.write_text(json.dumps(
+                {"model": payload["model"], "name": name, "user": user, "data": data,
+                 "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")},
+                ensure_ascii=False, indent=1), encoding="utf-8")
         return data, dt
     raise LLMError(f"{name}: {last_err}")
 
