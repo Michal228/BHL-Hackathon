@@ -1,0 +1,1 @@
+"""Shared SEDNO protocol components."""
