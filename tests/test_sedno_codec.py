@@ -21,7 +21,20 @@ def test_packet_round_trips_and_every_single_bit_is_detected(ac_model):
             corrupt[index // 8] ^= 1 << (index % 8)
             with pytest.raises(CrcError):
                 codec.decode(bytes(corrupt))
-    assert codec.encode(Ack(0xAB, 0xCD))[:-1] == bytes.fromhex("aaf340")
+
+
+@pytest.mark.parametrize(
+    "message, packet_hex",
+    [
+        (Ack(0xAB, 0xCD), "aaf34023"),
+        (Wiadomosc(Typ.ZGL, 7, 42, "Tamka 12"), "01ca8210f0"),
+        (Wiadomosc(Typ.ODP, 7, 42, "w wodzie", Sluzba.PRM), "41caa09a00b7"),
+    ],
+)
+def test_packet_wire_compatibility(ac_model, message, packet_hex):
+    packet = bytes.fromhex(packet_hex)
+    assert codec.encode(message) == packet
+    assert codec.decode(packet) == message
 
 
 @pytest.mark.parametrize("typ,service", [(Typ.ZGL, None), (Typ.ODP, Sluzba.PRM)])
