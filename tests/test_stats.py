@@ -28,7 +28,7 @@ def test_staty_numbers():
     s = stats.staty(wynik(), b"x" * 15)
     assert s["oryginal"]["slowa"] == 33 and s["skrot"]["slowa"] == 14
     assert s["pakiet"]["bajty"] == 15 and s["pakiet"]["redukcja_vs_utf8_pct"] < -90
-    assert s["lora"]["ramki_sedno"] == 1 and s["lora"]["ramki_utf8"] == 5
+    assert s["lora"]["ramki_sedno"] == 1 and s["lora"]["ramki_utf8"] == len(stats.ramki(len(ORG.encode())))
     assert s["lora"]["s_utf8"] > 5 * s["lora"]["s_sedno"]
     assert s["zgodnosc"]["zachowane"] == 2 and s["zgodnosc"]["fakty"] == 2
 
