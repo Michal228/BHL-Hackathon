@@ -19,8 +19,10 @@
 The sender and receiver load the same file with
 `sedno.common.arith.configure_model(path, expected_sha)`. Set `ac_model_sha` in
 the application configuration to the SHA-256 of the file's raw bytes. Any
-change to JSON serialization changes that digest. The test fixture is an
-explicit test input. The application supplies the production model at startup.
+change to JSON serialization changes that digest. The trainer must write
+UTF-8 with LF newlines before computing the digest. Git also checks out these
+model files with LF on Windows and Linux. The test fixture is an explicit
+test input. The application supplies the production model at startup.
 
 The first payload bit selects the representation. Zero codes the words of a
 text that can be reconstructed by joining them with a single ASCII space.
