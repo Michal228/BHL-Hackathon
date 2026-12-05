@@ -5,3 +5,4 @@ eter: {port_wezel: 7001, port_sztab: 7002, http: 7070, tryb: lora}
 sztab_api: 127.0.0.1:8090
 panel: 8070
 ac_model_sha: ""
+llm_options: {num_ctx: 4096, num_gpu: 99}
