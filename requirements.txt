@@ -1,0 +1,23 @@
+# Data / ML
+pandas
+numpy
+scikit-learn
+lightgbm
+statsmodels
+
+# Demo
+streamlit
+plotly
+folium
+streamlit-folium
+
+# Multi-agent / LLM / config
+langgraph>=1.2,<2
+pydantic>=2.7
+requests
+python-dotenv
+
+# Dev / testing
+pytest
+# (demo smoke test; after install run: playwright install chromium)
+playwright
