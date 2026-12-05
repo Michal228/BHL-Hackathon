@@ -4,11 +4,23 @@ __pycache__/
 .env
 data/*
 !data/.gitkeep
+!data/pl_wezwania.jsonl
+!data/pl_wezwania_telefon.jsonl
+!data/fakty_50.jsonl
+!data/korpus/
+!data/korpus/train.txt
+!data/korpus/held_out.txt
+!data/korpus/manifest.json
 # small sample data + LLM cache for offline demo ARE committed
 !data/sample/
 .ipynb_checkpoints/
 .streamlit/secrets.toml
 cache/
+.pytest_cache/
+eval/results/blind_cases.jsonl
+eval/results/blind_key.json
+eval/results/blind_score.json
+eval/results/blind_verdicts.jsonl
 
 # Streamlit agent skills (environment-specific symlinks; recreate with: streamlit skills --yes)
 .agents/skills/developing-with-streamlit
