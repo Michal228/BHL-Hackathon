@@ -1,0 +1,357 @@
+"""ACP agent "SEDNO Węzeł" for JetBrains Air: python -m sedno.node.acp_server
+
+One turn = one emergency call typed by the help-point operator:
+  🆕 block (service replies since last turn) -> 🤖 Skracacz ‖ 🤖 Fakty -> 🤖 Porównanie -> wybór
+  -> 📦 kodek -> fact table + §5.1 card -> session/request_permission (N6) -> link.submit.
+Every agent step is a separate tool_call, so Air shows the agents working together.
+
+stdout carries ONLY JSON-RPC (N7): stray prints are redirected to stderr after the ACP streams
+are bound; logs go to var/node/.
+"""
+from __future__ import annotations
+
+import asyncio
+import itertools
+import json
+import os
+import sys
+import time
+import uuid
+from dataclasses import asdict
+from typing import Any
+
+from acp import (
+    PROTOCOL_VERSION,
+    InitializeResponse,
+    NewSessionResponse,
+    PromptResponse,
+    run_agent,
+)
+from acp.schema import (
+    AgentCapabilities,
+    AgentMessageChunk,
+    AvailableCommand,
+    AvailableCommandsUpdate,
+    ContentToolCallContent,
+    Implementation,
+    PermissionOption,
+    TextContentBlock,
+    ToolCallProgress,
+    ToolCallStart,
+    ToolCallUpdate,
+)
+
+from sedno.agents.shrink import WynikSkrotu, skroc
+from sedno.common import stats
+from sedno.common.llm import VAR
+from sedno.common.models import Sluzba, Typ, Wiadomosc
+from sedno.node.transport import Outbox, make_link
+
+WEZEL = int(os.getenv("SEDNO_WEZEL", "1"))
+NODE_DIR = VAR / "node"
+SLUZBA_IKONA = {Sluzba.PSP: "🚒 Straż", Sluzba.PRM: "🚑 Pogotowie", Sluzba.POL: "🚓 Policja"}
+KROK_TYTUL = {"skracacz": "🤖 Skracacz", "fakty": "🤖 Weryfikator: fakty",
+              "porownanie": "🤖 Weryfikator: porównanie", "wybor": "⚙️ Wybór wariantu"}
+COMMANDS = [
+    ("odpowiedzi", "Wszystkie odpowiedzi służb"),
+    ("statystyki", "Statystyki wysłanych wezwań"),
+    ("nowe", "Co nowego od ostatniej wiadomości"),
+]
+OPT_SEND, OPT_SKIP = "wyslij", "nie_wysylaj"
+
+
+def _text(t: str) -> TextContentBlock:
+    return TextContentBlock(type="text", text=t)
+
+
+def _content(t: str) -> list[ContentToolCallContent]:
+    return [ContentToolCallContent(type="content", content=_text(t))]
+
+
+def _fmt_s(s: float | None) -> str:
+    return f"{s:.1f} s".replace(".", ",") if s is not None else ""
+
+
+def _append_jsonl(name: str, rec: dict) -> None:
+    NODE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(NODE_DIR / name, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+
+
+def _next_nr() -> int:
+    """8-bit message counter, persisted so a restart does not reuse numbers."""
+    path = NODE_DIR / "nr.txt"
+    NODE_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        nr = (int(path.read_text()) + 1) % 256
+    except (OSError, ValueError):
+        nr = 0
+    path.write_text(str(nr))
+    return nr
+
+
+def encode_packet(m: Wiadomosc) -> tuple[bytes, str]:
+    """Packet bytes from A's codec; until it lands, an honest stand-in (4 B header + UTF-8)."""
+    try:
+        from sedno.common.codec import encode  # A's module
+        return encode(m), "kodek AC"
+    except ImportError:
+        return b"\0" * 4 + m.tekst.encode("utf-8"), "atrapa kodeka: nagłówek + UTF-8"
+
+
+# --- markdown builders (pure, tested) ---------------------------------------------------------
+
+def tabela_faktow(w: WynikSkrotu) -> str:
+    """Fact -> fragment of the short text -> ✓/✗ ('citation' of every fact)."""
+    if not w.fakty:
+        return "_Weryfikator nie wypisał faktów._"
+    key = w.wariant if w.runda <= 1 else f"{w.wariant}_r{w.runda}"
+    oceny = {o["fakt"]: o for o in w.oceny.get(key, [])}
+    znak = {"zachowany": "✓", "zmieniony": "≠", "brak": "✗"}
+    rows = ["| fakt z oryginału | fragment skrótu | |", "|---|---|---|"]
+    for f in w.fakty:
+        if w.wariant == "oryginal":
+            rows.append(f"| {f} | _(cały oryginał)_ | ✓ |")
+            continue
+        o = oceny.get(f, {"ocena": "brak", "fragment": ""})
+        frag = f"„{o['fragment']}”" if o["fragment"] else "—"
+        rows.append(f"| {f} | {frag} | {znak.get(o['ocena'], '?')} |")
+    return "\n".join(rows)
+
+
+def opis_kroku(ev: dict) -> str:
+    """Short result line of one agent step for its tool_call."""
+    k = ev["krok"]
+    if ev.get("faza") == "blad":
+        return f"błąd: {ev.get('blad')} → wysyłam oryginał"
+    if k == "skracacz":
+        return "\n".join(f"- **{n}** ({len(t.split())} sł.): {t}" for n, t in ev.get("warianty", {}).items())
+    if k == "fakty":
+        return "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+    if k == "porownanie":
+        lines = []
+        for n, v in ev.get("werdykty", {}).items():
+            lines.append(f"- **{n}** ✓" if v["przechodzi"] else f"- **{n}** ✗ {'; '.join(v['problemy'])}")
+        return "\n".join(lines)
+    if k == "wybor":
+        if ev.get("wariant") == "oryginal":
+            return f"wysyłam oryginał ({ev.get('powod', 'brak zgodnego skrótu')})"
+        return f"„{ev['wariant']}”: {ev.get('skrot', '')}"
+    return ""
+
+
+def tytul_kroku(ev: dict) -> str:
+    k, r = ev["krok"], ev.get("runda", 1)
+    base = KROK_TYTUL.get(k, k) + (f" (runda {r})" if r and r > 1 else "")
+    if ev.get("faza") == "start":
+        return base
+    if k == "skracacz":
+        return f"{base} → {len(ev.get('warianty', {}))} warianty"
+    if k == "fakty":
+        return f"{base} → {len(ev.get('fakty', []))} faktów"
+    if k == "porownanie":
+        v = ev.get("werdykty", {})
+        return f"{base} → " + ", ".join(f"{n} {'✓' if x['przechodzi'] else '✗'}" for n, x in v.items())
+    if k == "wybor":
+        return f"{base} → {ev.get('wariant')}"
+    return base
+
+
+def opis_odpowiedzi(m: Wiadomosc) -> str:
+    kto = SLUZBA_IKONA.get(m.sluzba, "służba") if m.sluzba else "centrala"
+    return f"**{kto}** do zgłoszenia #{m.nr}: {m.tekst}"
+
+
+# --- the agent --------------------------------------------------------------------------------
+
+class NodeAgent:
+    def __init__(self) -> None:
+        self.conn: Any = None
+        self.sessions: set[str] = set()
+        self.odpowiedzi: list[Wiadomosc] = []     # all service replies
+        self.nowe: list[Wiadomosc] = []           # not yet shown to the operator
+        self.wyslane: list[dict] = []             # stats of sent calls (this process)
+        self.link = make_link(WEZEL)
+        self.link.on_receive(self._on_receive)
+        self._ids = itertools.count(1)
+
+    def on_connect(self, conn: Any) -> None:
+        self.conn = conn
+
+    # ACP methods ---------------------------------------------------------------------------
+    async def initialize(self, protocol_version: int, **_: Any) -> InitializeResponse:
+        return InitializeResponse(
+            protocol_version=PROTOCOL_VERSION,
+            agent_capabilities=AgentCapabilities(load_session=False),
+            agent_info=Implementation(name="sedno-wezel", title="SEDNO Węzeł", version="0.1"),
+        )
+
+    async def new_session(self, cwd: str, **_: Any) -> NewSessionResponse:
+        sid = uuid.uuid4().hex
+        self.sessions.add(sid)
+        asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(self._announce(sid)))
+        return NewSessionResponse(session_id=sid)
+
+    async def authenticate(self, method_id: str, **_: Any) -> None:
+        return None
+
+    async def cancel(self, session_id: str, **_: Any) -> None:
+        return None
+
+    async def prompt(self, session_id: str, prompt: list, **_: Any) -> PromptResponse:
+        text = " ".join(getattr(b, "text", "") for b in prompt if getattr(b, "type", "") == "text").strip()
+        try:
+            if text.startswith("/"):
+                await self._command(session_id, text)
+            elif text:
+                await self._wezwanie(session_id, text)
+            else:
+                await self._say(session_id, "Wpisz treść wezwania albo polecenie: /odpowiedzi, /statystyki, /nowe.")
+        except Exception as e:  # never kill the ACP process during the demo
+            _append_jsonl("errors.jsonl", {"t": time.time(), "error": repr(e), "text": text})
+            await self._say(session_id, f"⚠️ Błąd: {e}")
+        return PromptResponse(stop_reason="end_turn")
+
+    # helpers -------------------------------------------------------------------------------
+    async def _update(self, sid: str, update: Any) -> None:
+        if self.conn is not None:
+            await self.conn.session_update(session_id=sid, update=update)
+
+    async def _say(self, sid: str, text: str) -> None:
+        await self._update(sid, AgentMessageChunk(session_update="agent_message_chunk", content=_text(text + "\n\n")))
+
+    async def _announce(self, sid: str) -> None:
+        await self._update(sid, AvailableCommandsUpdate(
+            session_update="available_commands_update",
+            available_commands=[AvailableCommand(name=n, description=d) for n, d in COMMANDS],
+        ))
+
+    async def _tool(self, sid: str, title: str, kind: str = "think") -> str:
+        tid = f"t{next(self._ids)}"
+        await self._update(sid, ToolCallStart(session_update="tool_call", tool_call_id=tid, title=title,
+                                              kind=kind, status="in_progress"))
+        return tid
+
+    async def _tool_done(self, sid: str, tid: str, title: str, body: str, ok: bool = True) -> None:
+        await self._update(sid, ToolCallProgress(
+            session_update="tool_call_update", tool_call_id=tid, title=title,
+            status="completed" if ok else "failed", content=_content(body) if body else None,
+        ))
+
+    def _on_receive(self, m: Any) -> None:
+        if isinstance(m, Wiadomosc) and m.typ == Typ.ODP:
+            self.odpowiedzi.append(m)
+            self.nowe.append(m)
+            _append_jsonl("odpowiedzi.jsonl", {"t": time.time(), **asdict(m)})
+
+    async def _nowe_block(self, sid: str, always: bool = False) -> None:
+        if self.nowe:
+            body = "\n".join(f"- {opis_odpowiedzi(m)}" for m in self.nowe)
+            self.nowe.clear()
+            await self._say(sid, f"🆕 **Nowe od ostatniej wiadomości**\n{body}")
+        elif always:
+            await self._say(sid, "🆕 Nic nowego od ostatniej wiadomości.")
+
+    # commands ------------------------------------------------------------------------------
+    async def _command(self, sid: str, text: str) -> None:
+        cmd = text[1:].split()[0].lower() if len(text) > 1 else ""
+        if cmd == "nowe":
+            await self._nowe_block(sid, always=True)
+        elif cmd == "odpowiedzi":
+            self.nowe.clear()
+            body = "\n".join(f"- {opis_odpowiedzi(m)}" for m in self.odpowiedzi) or "_Brak odpowiedzi służb._"
+            await self._say(sid, f"📨 **Odpowiedzi służb**\n{body}")
+        elif cmd == "statystyki":
+            await self._nowe_block(sid)
+            await self._say(sid, podsumowanie(self.wyslane))
+        else:
+            await self._say(sid, "Nieznane polecenie. Dostępne: /odpowiedzi, /statystyki, /nowe.")
+
+    # the main flow -------------------------------------------------------------------------
+    async def _wezwanie(self, sid: str, text: str) -> None:
+        await self._nowe_block(sid)
+        open_tools: dict[str, str] = {}
+
+        async def on_event(ev: dict) -> None:
+            key = f"{ev['krok']}:{ev.get('runda', 1)}"
+            if ev.get("faza") == "start":
+                open_tools[key] = await self._tool(sid, tytul_kroku(ev))
+                return
+            tid = open_tools.pop(key, None) or await self._tool(sid, tytul_kroku(ev))
+            title = tytul_kroku(ev)
+            if ev.get("s") is not None:
+                title += f" · {_fmt_s(ev['s'])}"
+            await self._tool_done(sid, tid, title, opis_kroku(ev), ok=ev.get("faza") != "blad")
+
+        w = await skroc(text, on_event=on_event)
+        for tid in open_tools.values():  # a step interrupted by an LLM error
+            await self._tool_done(sid, tid, "przerwano", "", ok=False)
+
+        nr = _next_nr()
+        msg = Wiadomosc(typ=Typ.ZGL, wezel=WEZEL, nr=nr, tekst=w.skrot, oryginal=w.wariant == "oryginal")
+        tid = await self._tool(sid, "📦 Kodek", kind="other")
+        pakiet, kodek = encode_packet(msg)
+        await self._tool_done(sid, tid, f"📦 Kodek → {len(pakiet)} B", f"{kodek} · nagłówek + tekst · nr {nr}")
+
+        s = stats.staty(w, pakiet)
+        header = (f"✂️ **Skrót do wysłania** ({'oryginał' if msg.oryginal else w.wariant}):\n\n"
+                  f"> {w.skrot}")
+        await self._say(sid, header)
+        await self._say(sid, "**Fakty: oryginał → skrót**\n\n" + tabela_faktow(w))
+        await self._say(sid, "```\n" + stats.karta(s) + "\n```")
+        rec = {"t": time.time(), "nr": nr, "wezel": WEZEL, "wynik": asdict(w), "staty": s,
+               "bajty": len(pakiet), "kodek": kodek, "wyslano": False}
+
+        if await self._zgoda(sid, w, len(pakiet)):
+            delivery_id = self.link.submit(msg)
+            rec.update(wyslano=True, delivery_id=delivery_id)
+            self.wyslane.append(s)
+            where = "do eteru" if not isinstance(self.link, Outbox) else "do kolejki (łącze offline)"
+            await self._say(sid, f"📡 Wysłano zgłoszenie #{nr} {where}. Odpowiedzi służb pojawią się w bloku 🆕 "
+                                 "i pod /odpowiedzi.")
+        else:
+            await self._say(sid, "✋ Nie wysłano. Popraw wezwanie i wpisz je ponownie.")
+        _append_jsonl("wyniki.jsonl", rec)
+
+    async def _zgoda(self, sid: str, w: WynikSkrotu, n_bytes: int) -> bool:
+        """session/request_permission (N6): a human approves every transmission."""
+        if self.conn is None:
+            return False
+        tool = ToolCallUpdate(
+            tool_call_id=f"t{next(self._ids)}", title=f"📡 Wysłać zgłoszenie ({n_bytes} B przez LoRa)?",
+            kind="other", status="pending", content=_content(w.skrot),
+        )
+        options = [
+            PermissionOption(option_id=OPT_SEND, name="📡 Wyślij", kind="allow_once"),
+            PermissionOption(option_id=OPT_SKIP, name="✋ Nie wysyłaj", kind="reject_once"),
+        ]
+        resp = await self.conn.request_permission(session_id=sid, tool_call=tool, options=options)
+        outcome = resp.outcome
+        return getattr(outcome, "outcome", "") == "selected" and getattr(outcome, "option_id", "") == OPT_SEND
+
+
+def podsumowanie(wyslane: list[dict]) -> str:
+    if not wyslane:
+        return "📊 Nie wysłano jeszcze żadnego zgłoszenia."
+    n = len(wyslane)
+    avg = lambda f: sum(f(s) for s in wyslane) / n  # noqa: E731
+    return (
+        f"📊 **Statystyki węzła** ({n} zgłoszeń)\n"
+        f"- średnia redukcja słów: {avg(lambda s: s['skrot']['redukcja_slow_pct']):+.0f}%\n"
+        f"- średnia redukcja bajtów vs UTF-8: {avg(lambda s: s['pakiet']['redukcja_vs_utf8_pct']):+.0f}%\n"
+        f"- średnia zgodność faktów: {avg(lambda s: s['zgodnosc']['pct']):.0f}%\n"
+        f"- czas LoRa łącznie: {sum(s['lora']['s_sedno'] for s in wyslane):.1f} s zamiast "
+        f"{sum(s['lora']['s_utf8'] for s in wyslane):.1f} s (UTF-8)".replace(".", ",")
+    )
+
+
+async def main() -> None:
+    from acp.stdio import stdio_streams
+
+    output_stream, input_stream = await stdio_streams()
+    sys.stdout = sys.stderr  # N7: anything printed by accident goes to stderr, not JSON-RPC
+    await run_agent(NodeAgent(), input_stream, output_stream)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
