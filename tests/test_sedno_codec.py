@@ -68,9 +68,15 @@ def test_crockford_vectors_and_leading_zeroes():
     assert base32.encode(b"\x00\x01\xff") == "000F-Z"
     assert base32.decode("o00f-z") == b"\x00\x01\xff"
     assert base32.decode("ol") == b"\x01"
+    assert base32.decode("-o-o-o-f-z--") == b"\x00\x01\xff"
     for size in range(32):
         data = bytes(range(size))
         assert base32.decode(base32.encode(data)) == data
-    for invalid in ("0", "ZZ", "0U", "０0"):
-        with pytest.raises(ValueError):
-            base32.decode(invalid)
+
+
+@pytest.mark.parametrize(
+    "text, reason", [("0", "length"), ("80", "padding"), ("0U", "symbol"), ("０0", "symbol")]
+)
+def test_crockford_rejects_invalid_input(text, reason):
+    with pytest.raises(ValueError, match=reason):
+        base32.decode(text)
