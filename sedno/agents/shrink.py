@@ -133,6 +133,39 @@ def cytat_jest_w_skrocie(fragment: str, skrot: str, prog: float = 0.6) -> bool:
     return sum(_rdzen(t) in sk for t in frag) / len(frag) >= prog
 
 
+# Polish number words by stem -> value (cardinals and ordinals, enough for emergency calls)
+_LICZEBNIKI = {
+    "jed": 1, "pierw": 1, "dwa": 2, "dwie": 2, "dwoj": 2, "dwóch": 2, "dwu": 2, "drug": 2,
+    "trzy": 3, "trzech": 3, "trzec": 3, "troj": 3, "czter": 4, "czwart": 4, "pięć": 5, "pięci": 5,
+    "piąt": 5, "sześć": 6, "sześci": 6, "szóst": 6, "siedem": 7, "siedmi": 7, "siódm": 7,
+    "osiem": 8, "ośmi": 8, "ósm": 8, "dziewięć": 9, "dziewięci": 9, "dziewiąt": 9,
+    "dziesięć": 10, "dziesięci": 10, "dziesiąt": 10,
+}
+
+
+def _liczby(s: str) -> set[int]:
+    """Numbers in a text, written as digits or as Polish number words."""
+    out: set[int] = set()
+    for t in _tokens(s):
+        digits = "".join(c for c in t if c.isdigit())
+        if digits:
+            out.add(int(digits))
+            continue
+        for stem, val in _LICZEBNIKI.items():
+            if t.startswith(stem):
+                out.add(val)
+                break
+    return out
+
+
+def dodane_liczby(oryginal: str, skrot: str) -> list[str]:
+    """Numbers in the short text that the original does not contain (N4). Only ever stricter."""
+    if not oryginal:
+        return []
+    obce = _liczby(skrot) - _liczby(oryginal)
+    return [f"liczba {n}, której nie ma w wezwaniu" for n in sorted(obce)]
+
+
 NEGACJE = {"nie", "nikt", "nikogo", "niczego", "nic", "brak", "bez", "żaden", "żadnych", "zero"}
 
 
@@ -168,8 +201,15 @@ async def fakty(tekst: str) -> tuple[list[str], float]:
     data, dt = await llm.ask_json(
         _prompt("weryfikator_fakty"), f'Wezwanie: "{_norm(tekst)}"', SCHEMA_FAKTY, name="fakty"
     )
-    out = [_norm(f) for f in data.get("fakty", []) if _norm(f)]
+    out = [_norm(f) for f in data.get("fakty", []) if _norm(f) and not brak_informacji(f)]
     return list(dict.fromkeys(out)), dt  # drop duplicates, keep order
+
+
+def brak_informacji(fakt: str) -> bool:
+    """"miejsce: nieznane" records that the call has NO address: nothing a short text could lose."""
+    t = _tokens(fakt)
+    return len(t) <= 3 and any(x.startswith("nieznan") for x in t) and any(
+        x in ("miejsce", "adres", "lokalizacja") for x in t)
 
 
 async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> tuple[list[dict], list[str], float]:
@@ -206,6 +246,7 @@ async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> t
         oceny.append({"fakt": f, "ocena": ocena, "fragment": fragment})
     przypisz_dowody(oceny)
     dodane = [_norm(d) for d in data.get("dodane", []) if _norm(d)]
+    dodane += [d for d in dodane_liczby(oryginal, skrot) if d not in dodane]
     return oceny, dodane, dt
 
 
@@ -241,9 +282,14 @@ def problemy(oceny: list[dict], dodane: list[str]) -> list[str]:
     return out
 
 
-def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]]) -> str | None:
-    """Shortest passing variant (words, then chars, then WARIANTY order)."""
+def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: str = "") -> str | None:
+    """Shortest passing variant (words, then chars, then WARIANTY order).
+
+    A variant that is not shorter than the original is never chosen: then the original goes out.
+    """
     ok = [w for w in warianty if w in wyniki and not wyniki[w]]
+    if oryginal:
+        ok = [w for w in ok if len(warianty[w]) < len(oryginal) and slowa(warianty[w]) <= slowa(oryginal)]
     if not ok:
         return None
     order = {w: i for i, w in enumerate(WARIANTY)}
@@ -349,7 +395,7 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
                 oceny_all[w + suffix] = oceny[w]
                 if wyniki[w]:
                     odrzucone[w + suffix] = wyniki[w]
-            best = wybierz(warianty, wyniki)
+            best = wybierz(warianty, wyniki, tekst)
             if best:
                 await _emit(on_event, krok="wybor", faza="koniec", runda=runda, wariant=best,
                             skrot=warianty[best])

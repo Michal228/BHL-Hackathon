@@ -147,3 +147,25 @@ def test_one_quote_cannot_prove_two_facts():
     ]
     shrink.przypisz_dowody(oceny)
     assert [o["ocena"] for o in oceny] == ["brak", "zachowany", "zachowany"]
+
+
+def test_numbers_must_come_from_the_original():
+    org = "rolnik spadł z drabiny i leży pod drabiną o matko boska"
+    assert shrink.dodane_liczby(org, "drabina 2 piętro rolnik spadł") == ["liczba 2, której nie ma w wezwaniu"]
+    assert not shrink.dodane_liczby("na drugim piętrze dwie osoby", "p2 2 osoby")
+    assert not shrink.dodane_liczby("Oboźna 7 trzecie piętro", "oboźna 7 3 piętro")
+    assert shrink.dodane_liczby("grupa kilkunastu osób", "12 osób")
+
+
+def test_never_choose_variant_longer_than_original():
+    org = "rolnik spadł z drabiny i leży pod drabiną"
+    warianty = {"krotki": "rolnik spadł z drabiny leży pod drabiną", "zwiezly": org + " o matko boska"}
+    assert shrink.wybierz(warianty, {"krotki": [], "zwiezly": []}, org) == "krotki"
+    assert shrink.wybierz({"zwiezly": org + " x"}, {"zwiezly": []}, org) is None
+
+
+def test_unknown_place_is_not_a_fact():
+    assert shrink.brak_informacji("miejsce: nieznane")
+    assert shrink.brak_informacji("adres nieznany")
+    assert not shrink.brak_informacji("miejsce: Lipowa 3")
+    assert not shrink.brak_informacji("nie wiadomo czy ktoś jest w środku")

@@ -85,3 +85,14 @@ def test_verifier_regression_set():
     dangerous = [n for n, e, p in results if not e and not p]
     assert not dangerous, f"Weryfikator przepuścił błędne skróty: {dangerous}"
     assert not wrong, f"pomyłki Weryfikatora: {wrong}"
+
+
+@pytest.mark.skipif(not _model_ready(), reason="Ollama z modelem niedostępna")
+def test_no_address_call_is_never_made_worse():
+    """Real bug: a call without an address came back longer, with an invented '2 piętro'."""
+    org = "rolnik spadł z drabiny i lezy pod drabina o matko boska"
+    w = asyncio.run(shrink.skroc(org))
+    print(w.wariant, w.skrot, w.odrzucone)
+    assert len(w.skrot.split()) <= len(org.split())
+    assert not shrink.dodane_liczby(org, w.skrot), "skrót zawiera liczbę, której nie ma w wezwaniu"
+    assert not any("matko" in f or "boska" in f for f in w.fakty), "okrzyk potraktowany jako fakt"
