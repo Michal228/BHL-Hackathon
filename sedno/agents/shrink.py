@@ -152,6 +152,15 @@ def _liczby(s: str) -> set[int]:
     return out
 
 
+def zgubiona_niepewnosc(oryginal: str, skrot: str) -> bool:
+    """The call says "chyba / I think" but the short text states it as certain (N4).
+
+    Independent of the fact list, which can lose the uncertainty too. Only ever stricter.
+    """
+    o, s = f" {oryginal.lower()} ", f" {skrot.lower()} "
+    return any(m in o for m in L().niepewnosc_wyrazna) and not any(m in s for m in L().niepewnosc_w_skrocie)
+
+
 def dodane_liczby(oryginal: str, skrot: str) -> list[str]:
     """Numbers in the short text that the original does not contain (N4). Only ever stricter."""
     if not oryginal:
@@ -340,6 +349,8 @@ async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> t
     przypisz_dowody(oceny)
     dodane = [_norm(d) for d in data.get("dodane", []) if _norm(d)]
     dodane += [d for d in dodane_liczby(oryginal, skrot) if d not in dodane]
+    if oryginal and zgubiona_niepewnosc(oryginal, skrot):
+        dodane.append(L().t["pewnosc"])
     return oceny, dodane, dt
 
 

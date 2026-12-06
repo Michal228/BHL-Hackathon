@@ -35,6 +35,8 @@ class Jezyk:
     slowa_pytan_o_miejsce: tuple[str, ...]
     t: dict[str, str] = field(default_factory=dict)  # message templates
     negacje_slowa: frozenset[str] = frozenset()      # one-word negations of a state ("nieprzytomny")
+    niepewnosc_wyrazna: tuple[str, ...] = ()         # unambiguous uncertainty in a call
+    niepewnosc_w_skrocie: tuple[str, ...] = ()       # any of these in a short text keeps it
 
 
 PL = Jezyk(
@@ -65,6 +67,10 @@ PL = Jezyk(
     slowa_niepewnosci=frozenset({"chyba", "prawdopodobnie", "może", "możliwe", "pewnie", "niewiadomo"}),
     prywatne_ogolne=frozenset({"zgłaszający", "zgłaszająca", "chce", "chcę", "może", "mogę", "aby", "żeby",
                                "swoich", "swój", "osoba", "on", "ona", "się", "wrócił", "wróciło"}),
+    niepewnosc_wyrazna=("chyba", "prawdopodobnie", "nie wiem czy", "nie wiadomo czy", "podobno", "jakby",
+                        "nie jestem pew", "wydaje mi się"),
+    niepewnosc_w_skrocie=("chyba", "prawdopodobn", "nie wiadomo", "nie wiem", "podobno", "możliwe", "być może",
+                          "niepewne", "jakby", "?"),
     miejsce="miejsce",
     nieznane="nieznan",
     slowa_adresu=frozenset({"miejsce", "adres", "lokalizacja"}),
@@ -81,6 +87,7 @@ PL = Jezyk(
         "brak": "„{}” (brak)",
         "porownanie": 'ORYGINAŁ: "{}"\n\nFAKTY:\n{}\n\nSkrót: "{}"',
         "liczba": "liczba {}, której nie ma w wezwaniu",
+        "pewnosc": "pewność, której nie ma w wezwaniu (zgłaszający mówi „chyba”)",
     },
 )
 
@@ -111,6 +118,10 @@ EN = Jezyk(
     slowa_niepewnosci=frozenset({"maybe", "probably", "possibly", "might", "may", "perhaps", "unknown", "whether"}),
     prywatne_ogolne=frozenset({"caller", "wants", "want", "can", "could", "cannot", "to", "their", "his", "her",
                                "he", "she", "back", "watch"}),
+    niepewnosc_wyrazna=("i think", "maybe", "probably", "perhaps", "not sure", "don't know", "dont know",
+                        "do not know", "possibly", "apparently", "i guess", "might be"),
+    niepewnosc_w_skrocie=("maybe", "probabl", "possibl", "perhaps", "unknown", "unclear", "not sure", "might",
+                          "apparently", "?"),
     miejsce="place",
     nieznane="unknown",
     slowa_adresu=frozenset({"place", "address", "location"}),
@@ -127,6 +138,7 @@ EN = Jezyk(
         "brak": '"{}" (missing)',
         "porownanie": 'ORIGINAL: "{}"\n\nFACTS:\n{}\n\nShort text: "{}"',
         "liczba": "number {} that is not in the call",
+        "pewnosc": "certainty that is not in the call (the caller says \"I think\" / \"maybe\")",
     },
 )
 

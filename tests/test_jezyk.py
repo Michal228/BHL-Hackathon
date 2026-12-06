@@ -31,3 +31,16 @@ def test_english_guards(en):
 def test_english_prompts_exist(en):
     for name in ("skracacz", "weryfikator_fakty", "weryfikator_porownanie"):
         assert (jezyk.aktywny().prompty / f"{name}.md").exists()
+
+
+def test_lost_uncertainty_english(en):
+    assert shrink.zgubiona_niepewnosc("I think the professor fainted", "professor fainted")
+    assert not shrink.zgubiona_niepewnosc("I think the professor fainted", "professor probably fainted")
+    assert not shrink.zgubiona_niepewnosc("the professor fainted", "professor fainted")
+
+
+def test_lost_uncertainty_polish(monkeypatch):
+    monkeypatch.delenv("SEDNO_LANG", raising=False)
+    assert shrink.zgubiona_niepewnosc("profesor chyba zemdlał", "profesor zemdlał")
+    assert not shrink.zgubiona_niepewnosc("profesor chyba zemdlał", "profesor chyba zemdlał")
+    assert not shrink.zgubiona_niepewnosc("dziadek nie może wstać", "dziadek nie wstaje")  # "może" = can
