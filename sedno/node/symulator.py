@@ -24,7 +24,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from sedno.agents.shrink import WARIANTY, WynikSkrotu, skroc  # noqa: E402
+from sedno.agents.shrink import WARIANTY, WynikSkrotu, skroc, uzupelnij  # noqa: E402
 from sedno.common import stats  # noqa: E402
 from sedno.common.llm import ROOT, VAR, config  # noqa: E402
 from sedno.common.models import Typ, Wiadomosc  # noqa: E402
@@ -244,9 +244,34 @@ def wynik(msg: dict) -> None:
     pakiet, kodek = encode_packet(m)
     s = stats.staty(w, pakiet)
 
-    dopytaj = next((e.get("dopytaj") for e in msg["events"] if e["krok"] == "fakty" and e.get("dopytaj")), None)
-    if dopytaj:
-        st.info("\n".join(f"- {q}" for q in dopytaj), title="Dopytaj zgłaszającego", icon=":material/help:")
+    ev_fakty = next((e for e in msg["events"] if e["krok"] == "fakty" and e.get("faza") == "koniec"), {})
+    dopytaj = ev_fakty.get("dopytaj") or []
+    brakuje = [] if msg.get("wymuszone") else (ev_fakty.get("brakuje") or [])
+    if brakuje:
+        pytanie = next((q for q in dopytaj if any(x in q.lower() for x in ("adres", "gdzie", "miejsc"))),
+                       "Gdzie dokładnie jesteście?")
+        st.error(f"Brakuje adresu (miejsca zdarzenia). Zapytaj zgłaszającego: **{pytanie}**",
+                 title="Nie można wysłać", icon=":material/block:")
+        with st.form(key=f"uzupelnij_{msg['id']}", border=True):
+            odp = st.text_input("Odpowiedź zgłaszającego", placeholder="np. Hoża 8, drugie piętro")
+            with st.container(horizontal=True):
+                ok = st.form_submit_button("Uzupełnij i przelicz", icon=":material/refresh:", type="primary")
+                bez = st.form_submit_button("Wyślij bez adresu", icon=":material/warning:",
+                                            help="Tylko gdy zgłaszający naprawdę nie zna miejsca")
+        if ok and odp.strip():
+            st.session_state["do_przeliczenia"] = (uzupelnij(msg["tekst"], {"adres": odp}), False)
+            st.rerun()
+        elif ok:
+            st.warning("Wpisz odpowiedź zgłaszającego.")
+        if bez:
+            st.session_state["do_przeliczenia"] = (
+                uzupelnij(msg["tekst"], {"adres": "nieznany, zgłaszający nie zna miejsca"}), True)
+            st.rerun()
+    else:
+        st.success("Gotowe do wysłania" + (" (operator wymusił wysyłkę bez adresu)" if msg.get("wymuszone") else ""),
+                   icon=":material/check_circle:")
+        if dopytaj:
+            st.info("\n".join(f"- {q}" for q in dopytaj), title="Dopytaj zgłaszającego", icon=":material/help:")
     if w.wariant == "oryginal":
         st.warning("Żaden skrót nie zachował wszystkich faktów, więc wysyłamy oryginał (nic nie ginie).",
                    title="Wysyłka oryginału", icon=":material/shield:")
@@ -344,8 +369,14 @@ st.caption("Wpisz chaotyczne wezwanie. Skracacz i Weryfikator skrócą je do sty
 for msg in msgs:
     pokaz(msg)
 
+wymuszone = False
+if pending := st.session_state.pop("do_przeliczenia", None):
+    prompt_pending, wymuszone = pending
+else:
+    prompt_pending = None
 prompt = st.chat_input("Treść wezwania, np. „pomocy na Tamce 12 autobus wjechał do wody…”", submit_mode="disable",
                        key="wezwanie")
+prompt = prompt or prompt_pending
 if not msgs:
     slot = st.empty()
     picked = slot.pills("Przykładowe wezwania", list(przyklady()), key="przyklad")
@@ -360,6 +391,7 @@ if prompt:
     with st.chat_message("assistant", avatar=":material/cell_tower:"):
         run = przebieg_na_zywo(prompt)
         if run:
+            run["wymuszone"] = wymuszone
             wynik(run)
     if run:
         msgs.append(run)

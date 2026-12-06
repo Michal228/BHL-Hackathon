@@ -271,6 +271,28 @@ async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str], set
     return out, dt, prywatne, dopytaj, {f for f in pomocnicze if f in out}
 
 
+WYMAGANE = ("adres",)  # information without which a call is never sent (unless overridden by a human)
+
+
+def brakujace_wymagane(lista_faktow: list[str]) -> list[str]:
+    """Required information missing from the call. Today: the place ("złamałem nogę" has none).
+
+    A place without a house number (a campus, a village) is NOT blocking: rescuers can go there; the
+    operator still gets a question about the exact spot.
+    """
+    braki = []
+    if not any(f.lower().startswith(L().miejsce) for f in lista_faktow):
+        braki.append("adres")
+    return braki
+
+
+def uzupelnij(tekst: str, odpowiedzi: dict[str, str]) -> str:
+    """Append the caller's answers to the call, so the whole pipeline (and the verifier) runs again."""
+    etykiety = {"adres": "Adres" if L().kod == "pl" else "Address"}
+    dopiski = [f"{etykiety.get(k, k)}: {_norm(v)}." for k, v in odpowiedzi.items() if _norm(v)]
+    return _norm(tekst.rstrip(".") + ". " + " ".join(dopiski)) if dopiski else tekst
+
+
 def _bez_niepewnosci(fakt: str) -> set[str]:
     skip = L().nieznaczace | L().ogolne | L().slowa_niepewnosci
     return {_rdzen(t) for t in _tokens(fakt) if t not in skip}
@@ -540,7 +562,8 @@ async def _skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
         async def run_fakty():
             r = await fakty(tekst)
             await _emit(on_event, krok="fakty", faza="koniec", runda=1, s=r[1], fakty=r[0],
-                        prywatne=r[2], dopytaj=r[3], pomocnicze=sorted(r[4]))
+                        prywatne=r[2], dopytaj=r[3], pomocnicze=sorted(r[4]),
+                        brakuje=brakujace_wymagane(r[0]))
             return r
 
         (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"], prywatne, _, pomocnicze) = await asyncio.gather(
