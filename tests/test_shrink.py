@@ -261,3 +261,14 @@ def test_key_facts_forced_by_code():
     assert shrink.kluczowy_z_urzedu("2 osoby ranne")
     assert shrink.kluczowy_z_urzedu("miejsce: Jacmel")
     assert not shrink.kluczowy_z_urzedu("w domach zostały dokumenty")
+
+
+def test_required_address():
+    assert shrink.brakujace_wymagane(["złamana noga"]) == ["adres"]
+    assert shrink.brakujace_wymagane(["miejsce: Hoża 8", "złamana noga"]) == []
+    assert shrink.brakujace_wymagane(["miejsce: politechnika warszawska"]) == []  # no number: not blocking
+
+
+def test_answer_is_merged_into_the_call():
+    assert shrink.uzupelnij("złamałem nogę", {"adres": "Hoża 8"}) == "złamałem nogę. Adres: Hoża 8."
+    assert shrink.uzupelnij("złamałem nogę", {"adres": "  "}) == "złamałem nogę"

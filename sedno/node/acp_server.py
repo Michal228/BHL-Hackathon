@@ -41,7 +41,9 @@ from acp.schema import (
     ToolCallUpdate,
 )
 
-from sedno.agents.shrink import WynikSkrotu, skroc
+from dataclasses import replace
+
+from sedno.agents.shrink import WynikSkrotu, skroc, uzupelnij
 from sedno.common import stats
 from sedno.common.llm import VAR
 from sedno.common.models import Sluzba, Typ, Wiadomosc
@@ -56,7 +58,10 @@ COMMANDS = [
     ("odpowiedzi", "Wszystkie odpowiedzi służb"),
     ("statystyki", "Statystyki wysłanych wezwań"),
     ("nowe", "Co nowego od ostatniej wiadomości"),
+    ("bez_adresu", "Wyślij mimo braku adresu (zgłaszający nie zna miejsca)"),
+    ("anuluj", "Porzuć wezwanie czekające na uzupełnienie"),
 ]
+NAZWY_BRAKOW = {"adres": "adresu (miejsca zdarzenia)"}
 OPT_SEND, OPT_SKIP = "wyslij", "nie_wysylaj"
 
 
@@ -202,6 +207,7 @@ class NodeAgent:
         self.odpowiedzi: list[Wiadomosc] = []     # all service replies
         self.nowe: list[Wiadomosc] = []           # not yet shown to the operator
         self.wyslane: list[dict] = []             # stats of sent calls (this process)
+        self.oczekujace: dict[str, dict] = {}     # session -> call blocked until required info is given
         wczytaj_model_ac()  # the link decodes incoming packets with the same model
         self.link = make_link(WEZEL)
         self.link.on_receive(self._on_receive)
@@ -235,6 +241,12 @@ class NodeAgent:
         try:
             if text.startswith("/"):
                 await self._command(session_id, text)
+            elif text and session_id in self.oczekujace:
+                # the operator's answer to the blocking question: merge it and run everything again
+                czeka = self.oczekujace.pop(session_id)
+                pelne = uzupelnij(czeka["tekst"], {czeka["brakuje"][0]: text})
+                await self._say(session_id, f"➕ Dołączam do wezwania: „{text}”. Przeliczam od nowa.")
+                await self._wezwanie(session_id, pelne)
             elif text:
                 await self._wezwanie(session_id, text)
             else:
@@ -293,21 +305,35 @@ class NodeAgent:
             self.nowe.clear()
             body = "\n".join(f"- {opis_odpowiedzi(m)}" for m in self.odpowiedzi) or "_Brak odpowiedzi służb._"
             await self._say(sid, f"📨 **Odpowiedzi służb**\n{body}")
+        elif cmd == "bez_adresu":
+            czeka = self.oczekujace.pop(sid, None)
+            if not czeka:
+                await self._say(sid, "Nie ma wezwania czekającego na adres.")
+                return
+            _append_jsonl("decyzje.jsonl", {"t": time.time(), "decyzja": "wyslij_bez_adresu", "tekst": czeka["tekst"]})
+            await self._say(sid, "⚠️ Operator zdecydował: wysyłka bez adresu. Dopisuję „adres nieznany”.")
+            await self._wezwanie(sid, uzupelnij(czeka["tekst"], {"adres": "nieznany, zgłaszający nie zna miejsca"}),
+                                 wymus=True)
+        elif cmd == "anuluj":
+            await self._say(sid, "🗑️ Porzucono wezwanie czekające na uzupełnienie." if self.oczekujace.pop(sid, None)
+                            else "Nic nie czeka na uzupełnienie.")
         elif cmd == "statystyki":
             await self._nowe_block(sid)
             await self._say(sid, podsumowanie(self.wyslane))
         else:
-            await self._say(sid, "Nieznane polecenie. Dostępne: /odpowiedzi, /statystyki, /nowe.")
+            await self._say(sid, "Nieznane polecenie. Dostępne: " + ", ".join(f"/{n}" for n, _ in COMMANDS) + ".")
 
     # the main flow -------------------------------------------------------------------------
-    async def _wezwanie(self, sid: str, text: str) -> None:
+    async def _wezwanie(self, sid: str, text: str, wymus: bool = False) -> None:
         await self._nowe_block(sid)
         open_tools: dict[str, str] = {}
         dopytaj: list[str] = []
+        brakuje: list[str] = []
 
         async def on_event(ev: dict) -> None:
-            if ev["krok"] == "fakty" and ev.get("dopytaj"):
-                dopytaj[:] = ev["dopytaj"]
+            if ev["krok"] == "fakty" and ev.get("faza") == "koniec":
+                dopytaj[:] = ev.get("dopytaj") or []
+                brakuje[:] = ev.get("brakuje") or []
             key = f"{ev['krok']}:{ev.get('runda', 1)}"
             if ev.get("faza") == "start":
                 open_tools[key] = await self._tool(sid, tytul_kroku(ev))
@@ -322,11 +348,10 @@ class NodeAgent:
         for tid in open_tools.values():  # a step interrupted by an LLM error
             await self._tool_done(sid, tid, "przerwano", "", ok=False)
 
-        nr = _next_nr()
-        msg = Wiadomosc(typ=Typ.ZGL, wezel=WEZEL, nr=nr, tekst=w.skrot, oryginal=w.wariant == "oryginal")
+        msg = Wiadomosc(typ=Typ.ZGL, wezel=WEZEL, nr=0, tekst=w.skrot, oryginal=w.wariant == "oryginal")
         tid = await self._tool(sid, "📦 Kodek", kind="other")
         pakiet, kodek = encode_packet(msg)
-        await self._tool_done(sid, tid, f"📦 Kodek → {len(pakiet)} B", f"{kodek} · nagłówek + tekst · nr {nr}")
+        await self._tool_done(sid, tid, f"📦 Kodek → {len(pakiet)} B", f"{kodek} · nagłówek + tekst")
 
         s = stats.staty(w, pakiet)
         header = (f"✂️ **Skrót do wysłania** ({'oryginał' if msg.oryginal else w.wariant}):\n\n"
@@ -334,15 +359,32 @@ class NodeAgent:
         await self._say(sid, header)
         await self._say(sid, "**Fakty: oryginał → skrót**\n\n" + tabela_faktow(w))
         await self._say(sid, "```\n" + stats.karta(s) + "\n```")
+        rec = {"t": time.time(), "wezel": WEZEL, "wynik": asdict(w), "staty": s,
+               "bajty": len(pakiet), "kodek": kodek, "wyslano": False}
+
+        if brakuje and not wymus:
+            # required information missing: no consent dialog, the call waits for the answer
+            self.oczekujace[sid] = {"tekst": text, "brakuje": brakuje}
+            pytanie = next((q for q in dopytaj if any(x in q.lower() for x in ("adres", "gdzie", "miejsc"))),
+                           dopytaj[0] if dopytaj else "Gdzie dokładnie jesteście?")
+            inne = [q for q in dopytaj if q != pytanie]
+            await self._say(sid, "⛔ **Nie można wysłać: brakuje " + ", ".join(NAZWY_BRAKOW.get(b, b) for b in brakuje)
+                                 + f".**\n\nZapytaj zgłaszającego: **{pytanie}**\n\nWpisz odpowiedź w następnej "
+                                 "wiadomości: dołączę ją do wezwania i przeliczę wszystko od nowa. Jeśli zgłaszający "
+                                 "naprawdę nie zna miejsca: `/bez_adresu`. Rezygnacja: `/anuluj`."
+                                 + ("\n\nWarto też zapytać:\n" + "\n".join(f"- {q}" for q in inne) if inne else ""))
+            rec["zablokowane"] = brakuje
+            _append_jsonl("wyniki.jsonl", rec)
+            return
         if dopytaj:
             await self._say(sid, "❓ **Dopytaj zgłaszającego** (możesz wysłać teraz i dopisać później):\n"
                                  + "\n".join(f"- {q}" for q in dopytaj))
-        rec = {"t": time.time(), "nr": nr, "wezel": WEZEL, "wynik": asdict(w), "staty": s,
-               "bajty": len(pakiet), "kodek": kodek, "wyslano": False}
 
         if await self._zgoda(sid, w, len(pakiet)):
+            nr = _next_nr()  # numbers are spent only on calls that really go out
+            msg = replace(msg, nr=nr)
             delivery_id = self.link.submit(msg)
-            rec.update(wyslano=True, delivery_id=delivery_id)
+            rec.update(wyslano=True, delivery_id=delivery_id, nr=nr, wymuszone_bez_adresu=wymus)
             self.wyslane.append(s)
             where = "do eteru" if not isinstance(self.link, Outbox) else "do kolejki (łącze offline)"
             await self._say(sid, f"📡 Wysłano zgłoszenie #{nr} {where}. Odpowiedzi służb pojawią się w bloku 🆕 "

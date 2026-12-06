@@ -72,3 +72,25 @@ def test_full_call_with_real_model(tmp_path):
     assert air.permissions, "send must ask for permission (N6)"
     assert "📡 Wysłano" in air.text()
     assert (tmp_path / "node" / "wyniki.jsonl").exists()
+
+
+@pytest.mark.skipif(not _model_ready(), reason="Ollama z modelem niedostępna")
+def test_call_without_address_is_blocked_until_answered(tmp_path):
+    """User report: 'złamałem nogę' (no address) went out without asking for anything."""
+    air = FakeAir(allow=True)
+    asyncio.run(_session(air, tmp_path, "złamałem nogę"))
+    assert not air.permissions, "a call without an address must not reach the consent dialog"
+    assert "Nie można wysłać" in air.text()
+
+    air2 = FakeAir(allow=True)
+    asyncio.run(_session(air2, tmp_path / "b", "złamałem nogę", "Hoża 8, drugie piętro"))
+    assert air2.permissions, "after the address is given, the call can be sent"
+    assert "📡 Wysłano" in air2.text()
+
+
+@pytest.mark.skipif(not _model_ready(), reason="Ollama z modelem niedostępna")
+def test_override_without_address(tmp_path):
+    air = FakeAir(allow=True)
+    asyncio.run(_session(air, tmp_path, "złamałem nogę", "/bez_adresu"))
+    assert air.permissions and "📡 Wysłano" in air.text()
+    assert (tmp_path / "node" / "decyzje.jsonl").exists()
