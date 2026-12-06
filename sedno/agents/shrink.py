@@ -83,6 +83,36 @@ def slowa(s: str) -> int:
     return len(s.split())
 
 
+def _tokens(s: str) -> list[str]:
+    return [t for t in "".join(c.lower() if c.isalnum() else " " for c in s).split() if t]
+
+
+def _rdzen(t: str) -> str:
+    return t[:4]  # crude stem so Polish inflection ("mieszkańcy"/"mieszkańców") still matches
+
+
+def cytat_jest_w_skrocie(fragment: str, skrot: str, prog: float = 0.6) -> bool:
+    """Is the verifier's quoted evidence really in the short text? (>= 60% of its word stems).
+
+    This checks the citation, not the meaning (N1): a model that "quotes" words copied from the
+    fact instead of the short text has not found the fact.
+    """
+    frag = _tokens(fragment)
+    if not frag:
+        return False
+    sk = {_rdzen(t) for t in _tokens(skrot)}
+    return sum(_rdzen(t) in sk for t in frag) / len(frag) >= prog
+
+
+NEGACJE = {"nie", "nikt", "nikogo", "niczego", "nic", "brak", "bez", "żaden", "żadnych", "zero"}
+
+
+def zgubiona_negacja(fakt: str, fragment: str) -> bool:
+    """Fact has a negation but the quoted evidence has none (N4). Can only make checks stricter."""
+    neg = lambda s: any(t in NEGACJE or t.startswith("nie") and len(t) > 3 for t in _tokens(s))  # noqa: E731
+    return neg(fakt) and not neg(fragment)
+
+
 async def _emit(on_event: OnEvent, **ev: Any) -> None:
     if on_event is None:
         return
@@ -99,7 +129,7 @@ async def _emit(on_event: OnEvent, **ev: Any) -> None:
 async def skracacz(tekst: str, braki: list[str] | None = None) -> tuple[dict[str, str], float]:
     user = f'Wezwanie: "{_norm(tekst)}"'
     if braki:
-        user += "\n\nPoprzedni skrót zgubił: " + "; ".join(braki) + ". Uwzględnij to."
+        user += "\n\nPoprzedni skrót był błędny: " + "; ".join(braki) + ". Popraw to we wszystkich wariantach."
     data, dt = await llm.ask_json(_prompt("skracacz"), user, SCHEMA_SKRACACZ, name="skracacz")
     warianty = {w: _norm(data.get(w, "")) for w in WARIANTY}
     return {w: t for w, t in warianty.items() if t}, dt
@@ -133,7 +163,12 @@ async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> t
     for i, f in enumerate(lista_faktow, 1):
         o = by_nr.get(i, {})
         ocena = o.get("ocena") if o.get("ocena") in OCENY else "brak"  # unrated fact = missing
-        oceny.append({"fakt": f, "ocena": ocena, "fragment": _norm(o.get("fragment", ""))})
+        fragment = _norm(o.get("fragment", ""))
+        if ocena == "zachowany" and not cytat_jest_w_skrocie(fragment, skrot):
+            ocena = "brak"  # evidence quoted from nowhere: the fact is not in the short text
+        elif ocena == "zachowany" and zgubiona_negacja(f, fragment):
+            ocena = "zmieniony"
+        oceny.append({"fakt": f, "ocena": ocena, "fragment": fragment})
     dodane = [_norm(d) for d in data.get("dodane", []) if _norm(d)]
     return oceny, dodane, dt
 
@@ -162,7 +197,10 @@ def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
     for reasons in wyniki.values():
         for r in reasons:
             kind, _, what = r.partition(": ")
-            item = f"nie dodawaj „{what}”" if kind == "dodane" else what
+            item = {
+                "dodane": f"„{what}” (tego nie ma w wezwaniu, usuń)",
+                "zmieniony": f"„{what}” (zmieniłeś sens, zapisz wiernie)",
+            }.get(kind, f"„{what}” (brak)")
             if item not in out:
                 out.append(item)
     return out
