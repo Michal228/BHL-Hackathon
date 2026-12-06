@@ -7,8 +7,11 @@ W katalogu repozytorium użyj interpretera z zależnościami projektu. Jeśli mo
 1. Uruchom `python -m sedno.sim.eter --mode dobry`.
 2. W drugim terminalu uruchom `python -m sedno.hq.daemon`.
 3. Uruchom `python scripts/gen_acp_json.py`. W Air otwórz **Manage Agents → Edit acp.json**, dopisz wygenerowane wpisy do `agent_servers` i zrestartuj IDE.
-4. Otwórz **SEDNO Węzeł**, wpisz fikcyjne zgłoszenie i zatwierdź nadanie. W **SEDNO Operator** użyj `/kolejka` i `/zgloszenie <id>`. Wybór koloru zatwierdza widoczną listę służb. Żeby ją zmienić, wybierz **Anuluj**, użyj `/sluzby PSP PRM` lub wpisz np. „dodaj policję”, a potem wybierz `/zatwierdz`.
-5. W oknie przydzielonej służby użyj `/zgloszenie <id>`, wpisz tekst odpowiedzi i zatwierdź widoczny podgląd. Sprawdź `/odpowiedzi` na węźle i `/nowe` w oknie innej przydzielonej służby. Aby sprawdzić pracę z opóźnieniami i stratami, uruchom eter w trybie `lora`.
+4. Otwórz **SEDNO Węzeł**, wpisz zgłoszenie z adresem i zatwierdź nadanie.
+5. W **SEDNO Operator** pisz zwyczajnie: „pokaż kolejkę”, „otwórz 1” (propozycja agenta i okno zgody) albo
+   od razu „1 czerwony straż i pogotowie”, potem „kto gdzie jedzie” i „odpowiedz jako pogotowie: karetka za
+   10 minut”. Odpowiedź pojawi się na węźle (blok 🆕 albo `/odpowiedzi`). Tryb `lora` eteru pokazuje pracę z
+   opóźnieniami i stratami.
 
 Przy niedostępnej Ollamie operator wybiera służby poleceniem `/sluzby` i kolor poleceniem `/priorytet <id> <kolor>`. Skracacz odpowiedzi może wtedy przygotować do zatwierdzenia oryginał. Po restarcie centrali zgłoszenia i przydziały pozostają w bazie. Centrala oznacza rozpoczęte, niepotwierdzone wysyłki jako niepotwierdzone i czeka na decyzję dyspozytora.
 
