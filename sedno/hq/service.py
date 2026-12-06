@@ -133,8 +133,16 @@ class Headquarters:
                 repo.event(case_id, "transfer", source=source, service=target)
             return {"added": added}
 
-    def send_reply(self, role, case_id, token, text, original, stats):
-        service = _service(role)
+    def send_reply(self, role, case_id, token, text, original, stats, service=None):
+        """A reply to the help point. The operator sends it on behalf of an assigned service."""
+        if Role(role) == Role.OPER:
+            with self.db.transaction() as repo:
+                assigned = repo.assignments(case_id)
+            if not assigned:
+                raise HQError(400, "Zgłoszenie nie ma przydzielonej służby.")
+            service = Role(service) if service in assigned else assigned[0]
+        else:
+            service = _service(role)
         if not isinstance(token, str) or not token or not isinstance(text, str) or not text.strip():
             raise HQError(400, "Odpowiedź i identyfikator podglądu są wymagane.")
         if not isinstance(original, bool) or not isinstance(stats, dict):

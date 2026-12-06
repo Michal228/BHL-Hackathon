@@ -17,7 +17,6 @@ from acp.schema import AllowedOutcome, DeniedOutcome, RequestPermissionResponse,
 
 from sedno.agents.operator import OperatorAgent
 from sedno.agents.shrink import WynikSkrotu
-from sedno.agents.sluzba import ServiceAgent
 from sedno.common.llm import LLMError, ROOT, config
 from sedno.common.models import Typ, Wiadomosc
 from sedno.hq.acp_server import HeadquartersAgent
@@ -81,8 +80,12 @@ def test_approval_edits_and_reply_cancellation(tmp_path, ac_model):
         await on_event({"krok": "skracacz", "faza": "koniec", "warianty": {"krotki": "Pomoc w drodze"}})
         return WynikSkrotu(text, "Pomoc w drodze", "krotki", [], {}, {}, 1, {})
 
+    import sedno.hq.acp_server as acp_server
+
+    acp_server.skroc = shorten  # the operator's reply goes through the (fake) Skracacz
+
     async def scenario():
-        air = FakeAir(None, Priority.GREEN)
+        air = FakeAir(None, Priority.GREEN, "cancel", "send")
         operator = HeadquartersAgent(Role.OPER, LocalClient(hq, Role.OPER), OperatorAgent(suggest))
         operator.on_connect(air)
         sid = (await operator.new_session(str(ROOT))).session_id
@@ -96,19 +99,16 @@ def test_approval_edits_and_reply_cancellation(tmp_path, ac_model):
         assert hq.queue(Role.POL)[0]["priority"] == Priority.GREEN
         assert hq.queue(Role.PSP) == []
         assert "Agent Operatora" in " ".join(getattr(item, "title", "") or "" for item in air.updates)
-        service_air = FakeAir("cancel", "send")
-        service = HeadquartersAgent(Role.PRM, LocalClient(hq, Role.PRM), ServiceAgent(shorten))
-        service.on_connect(service_air)
-        service_sid = (await service.new_session(str(ROOT))).session_id
-        await turn(service, service_sid, "/odpowiedz 1 Pomoc jest w drodze")
+        await turn(operator, sid, "odpowiedz: Pomoc jest w drodze")   # consent cancelled
         assert seen == []
-        await turn(service, service_sid, "/wyslij")
-        assert len(seen) == 1 and seen[0].tekst == "Pomoc w drodze"
-        assert "dostarczona" in service_air.text()
-        await turn(service, service_sid, "/statystyki")
-        assert "Odpowiedzi służby · 1" in service_air.text()
+        await turn(operator, sid, "odpowiedz jako policja: Pomoc jest w drodze")
+        assert len(seen) == 1 and seen[0].tekst == "Pomoc w drodze" and seen[0].sluzba.name == "POL"
+        assert "dostarczona" in air.text()
 
-    asyncio.run(scenario())
+    try:
+        asyncio.run(scenario())
+    finally:
+        acp_server.skroc = __import__("sedno.agents.shrink", fromlist=["skroc"]).skroc
 
 
 def test_operator_can_dispatch_without_model(tmp_path, ac_model):
@@ -136,12 +136,11 @@ def test_operator_can_dispatch_without_model(tmp_path, ac_model):
 
 def test_air_configuration_and_stdio():
     agents = json.loads(json.dumps(generate(Path(sys.executable))))["agent_servers"]
-    assert len(agents) == 5
+    assert set(agents) == {"SEDNO Węzeł", "SEDNO Operator"}  # one help point, one operator
     assert agents["SEDNO Węzeł"]["args"] == ["-m", "sedno.hq.node_launcher"]
-    assert agents["SEDNO Pogotowie"]["env"]["SEDNO_ROLA"] == "PRM"
 
     async def scenario():
-        for name in ("SEDNO Operator", "SEDNO Straż", "SEDNO Pogotowie", "SEDNO Policja"):
+        for name in ("SEDNO Operator",):
             air = FakeAir()
             entry = agents[name]
             async with spawn_agent_process(air, entry["command"], *entry["args"], cwd=str(ROOT),
@@ -218,22 +217,19 @@ def test_generated_node_launcher_and_hq_acp_round_trip(tmp_path, ac_model, monke
                             return air.text()
 
                         node = await connect("SEDNO Węzeł", "wyslij")
-                        operator = await connect("SEDNO Operator", Priority.YELLOW)
-                        medic = await connect("SEDNO Pogotowie", "send")
-                        fire = await connect("SEDNO Straż")
+                        operator = await connect("SEDNO Operator", Priority.YELLOW, "send")
                         assert "Wysłano zgłoszenie" in await send(node, "Przykładowe zgłoszenie na Tamce 12")
                         async with asyncio.timeout(15):
                             while not hq.queue(Role.OPER):
                                 await asyncio.sleep(0.05)
                         assert "Zatwierdzono #1" in await send(operator, "/zgloszenie 1")
-                        assert "Żółty" in await send(medic, "/kolejka")
+                        assert "Żółty" in await send(operator, "pokaż kolejkę")
                         reply = "Załoga jest w drodze"
-                        await send(medic, f"/odpowiedz 1 {reply}")
+                        await send(operator, f"odpowiedz: {reply}")
                         async with asyncio.timeout(15):
                             while hq.detail(Role.PRM, 1)["replies"][0]["status"] != "delivered":
                                 await asyncio.sleep(0.05)
                         assert reply in await send(node, "/odpowiedzi")
-                        assert reply in await send(fire, "/zgloszenie 1")
 
                 try:
                     asyncio.run(scenario())

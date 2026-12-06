@@ -1,4 +1,4 @@
-"""Print the five SEDNO entries to merge into JetBrains Air's acp.json."""
+"""Print the two SEDNO entries (help point + operator) to merge into JetBrains Air's acp.json."""
 
 import argparse
 import json
@@ -10,9 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLES = {
     "SEDNO Węzeł": None,
     "SEDNO Operator": "OPER",
-    "SEDNO Straż": "PSP",
-    "SEDNO Pogotowie": "PRM",
-    "SEDNO Policja": "POL",
 }
 
 

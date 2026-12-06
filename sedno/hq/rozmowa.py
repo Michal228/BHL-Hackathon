@@ -39,6 +39,7 @@ class Intencja:
     dodaj: list[Role] = field(default_factory=list)
     usun: list[Role] = field(default_factory=list)
     zatwierdz: bool = False
+    tresc: str = ""                # text of a reply to the help point
 
 
 def _sluzby_w(fragment: str) -> list[Role]:
@@ -74,6 +75,16 @@ def rozpoznaj(text: str, rola: Role = Role.OPER) -> Intencja:
         i.dodaj = _sluzby_w(t)
 
     i.zatwierdz = any(re.search(rf"\b{w}", t) for w in ZATWIERDZ) or t in TAK
+
+    # "odpowiedz: karetka za 10 minut" / "odpowiedz jako pogotowie: ..." -> reply to the help point
+    m_odp = re.match(r"^\s*(odpowiedz|odpowiedz|odpisz|przekaz wezlowi|do wezla)\b(.*)$", t)
+    if m_odp and rola == Role.OPER:
+        raw = text.strip()
+        body = raw.split(":", 1)[1] if ":" in raw else raw.split(maxsplit=1)[1] if len(raw.split()) > 1 else ""
+        head = t.split(":", 1)[0] if ":" in raw else ""
+        i.akcja, i.tresc = "odpowiedz", body.strip()
+        i.dodaj = _sluzby_w(head)
+        return i
 
     if rola != Role.OPER:
         if re.search(r"\b(kolejk|lista|co mamy|moje sprawy)", t):

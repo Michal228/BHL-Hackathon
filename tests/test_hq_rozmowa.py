@@ -76,20 +76,3 @@ def test_draft_edits_without_number_wait_for_approval(tmp_path, ac_model):
         assert hq.queue(Role.POL) and not hq.queue(Role.PSP)
 
     asyncio.run(scenario())
-
-
-def test_service_talks_in_sentences(tmp_path, ac_model):
-    hq = _setup(tmp_path)
-    hq.decide(Role.OPER, 1, Priority.RED, [Role.PRM], revision=0)
-
-    async def scenario():
-        air = FakeAir()
-        svc = HeadquartersAgent(Role.PRM, LocalClient(hq, Role.PRM), OperatorAgent(FakeModel()))
-        svc.on_connect(air)
-        sid = (await svc.new_session(str(ROOT))).session_id
-        await _say(svc, sid, "pokaż kolejkę")
-        assert "#1" in air.text()
-        await _say(svc, sid, "otwórz 1")
-        assert "Zgłoszenie #1" in air.text()
-
-    asyncio.run(scenario())

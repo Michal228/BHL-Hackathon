@@ -22,14 +22,14 @@ Baza jest domyślnie pod `var/hq/sedno.sqlite3`, a `SEDNO_VAR` pozwala uruchomi�
 python -m pytest -q tests/test_hq.py tests/test_hq_acp.py
 ```
 
-## Dlaczego operator i służby to osobni agenci
+## Jeden operator
 
-Tak zakłada architektura (§2.3, §2.4, §7). Każda rola to osobne okno w Air, ale wszystkie uruchamiają ten
-sam program `sedno.hq.acp_server` z inną zmienną `SEDNO_ROLA`:
-- **odpowiedzialność (N3):** priorytet i służby zatwierdza człowiek, czyli operator; agent tylko proponuje;
-- **osobne kolejki:** każda służba widzi wyłącznie zgłoszenia, do których ją przydzielono, i tylko na nie
-  odpowiada. Pilnuje tego centrala (`service._case`), a nie interfejs;
-- na demo widać, że zgłoszenie trafia do właściwych służb, a ich odpowiedzi wracają na węzeł.
+Centrala ma jednego agenta: **SEDNO Operator** (`sedno.hq.acp_server`). Operator zarządza wszystkim:
+kolejką, propozycją Agenta Operatora (priorytet, służby, miejsce), zatwierdzeniem, tablicą sytuacji i
+odpowiedziami do węzła. Straż, Pogotowie i Policja są celami przydziału w bazie, a nie osobnymi agentami.
+Operator odpowiada węzłowi w imieniu przydzielonej służby („odpowiedz jako pogotowie: …”), a odpowiedź
+przechodzi przez ten sam Skracacz i Weryfikator co wezwanie. W Air są więc tylko dwa wpisy:
+`SEDNO Węzeł` i `SEDNO Operator` (`python scripts/gen_acp_json.py`).
 
 ## Rozmowa zamiast poleceń
 
@@ -46,7 +46,7 @@ Najpierw działają szybkie reguły (`rozmowa.py`), a model tylko wtedy, gdy reg
 | „ile czeka na decyzję?”, „ile ma straż?” | liczby prosto z bazy, nie z modelu |
 | „co z respiratorem na Oboźnej?” | odpowiedź Agenta Operatora oparta wyłącznie na tablicy, z dosłownym cytatem zgłoszenia |
 
-Służba pisze „pokaż kolejkę” albo „otwórz 2”, a każdy inny tekst jest odpowiedzią na otwarte zgłoszenie.
+| „odpowiedz: karetka za 10 minut”, „odpowiedz jako policja: …” | odpowiedź do węzła przez Skracacz i Weryfikator, z podglądem i zgodą |
 
 ## Kontekst w bazie
 
