@@ -17,10 +17,10 @@ Zasady:
 - Przybliżenia zostają przybliżeniami: "kilkunastu" zostaje "kilkunastu" (nie "12"),
   "około 40 lat" → "ok 40 lat".
 - Nie dodawaj niczego, czego nie ma w tekście. Nie zgaduj diagnoz.
-- Pisz małymi literami, bez kropek i przecinków.
+- Pisz małymi literami, bez kropek i przecinków, ZAWSZE z polskimi znakami (ą ć ę ł ń ó ś ź ż).
 
 Zwróć 3 warianty:
-- "zwiezly": wszystkie fakty, krótkie zdania bez ozdobników,
+- "zwiezly": wszystkie fakty, bez ozdobników i słów bez znaczenia; zawsze krótszy niż wezwanie,
 - "krotki": styl telegraficzny,
 - "minimalny": najmniej słów, jakie da się osiągnąć bez utraty żadnego faktu.
 

@@ -87,8 +87,37 @@ def _tokens(s: str) -> list[str]:
     return [t for t in "".join(c.lower() if c.isalnum() else " " for c in s).split() if t]
 
 
+_FOLD = str.maketrans("ąćęłńóśźż", "acelnoszz")
+
+
 def _rdzen(t: str) -> str:
-    return t[:4]  # crude stem so Polish inflection ("mieszkańcy"/"mieszkańców") still matches
+    # crude stem, diacritics folded: "mieszkańcy" / "mieszkanci" / "mieszkańców" all match
+    return t.translate(_FOLD)[:4]
+
+
+# words that carry no fact on their own; skipped when checking if a fact is literally present
+NIEZNACZACE = {
+    "już", "jest", "są", "się", "w", "we", "na", "do", "z", "ze", "i", "a", "o", "u", "to", "że",
+    "przy", "od", "po", "za", "tam", "tu", "jakieś", "jakiś", "bardzo", "mój", "moja", "moje",
+    "miejsce", "zgłaszający", "zdarzenie", "sięga",
+}
+
+
+def fakt_doslownie_w_skrocie(fakt: str, skrot: str) -> list[str]:
+    """Words of the short text that carry every meaningful word of the fact, or [] if any is missing.
+
+    Literal presence only: if all content words (stems, diacritics folded) of the fact are in the
+    short text, the fact is there whatever the model says. A lost negation or a different number
+    means a missing word, so it is never upgraded.
+    """
+    potrzebne = [_rdzen(t) for t in _tokens(fakt) if t not in NIEZNACZACE]
+    if not potrzebne:
+        return []
+    sk = _tokens(skrot)
+    sk_rdzenie = {_rdzen(t) for t in sk}
+    if not all(r in sk_rdzenie for r in potrzebne):
+        return []
+    return [t for t in sk if _rdzen(t) in set(potrzebne)]
 
 
 def cytat_jest_w_skrocie(fragment: str, skrot: str, prog: float = 0.6) -> bool:
@@ -164,13 +193,43 @@ async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> t
         o = by_nr.get(i, {})
         ocena = o.get("ocena") if o.get("ocena") in OCENY else "brak"  # unrated fact = missing
         fragment = _norm(o.get("fragment", ""))
-        if ocena == "zachowany" and not cytat_jest_w_skrocie(fragment, skrot):
+        doslownie = fakt_doslownie_w_skrocie(f, skrot)
+        if doslownie:
+            # every content word of the fact is literally in the short text: kept, with a real quote
+            ocena = "zachowany"
+            if not cytat_jest_w_skrocie(fragment, skrot):
+                fragment = " ".join(doslownie)
+        elif ocena == "zachowany" and not cytat_jest_w_skrocie(fragment, skrot):
             ocena = "brak"  # evidence quoted from nowhere: the fact is not in the short text
         elif ocena == "zachowany" and zgubiona_negacja(f, fragment):
             ocena = "zmieniony"
         oceny.append({"fakt": f, "ocena": ocena, "fragment": fragment})
+    przypisz_dowody(oceny)
     dodane = [_norm(d) for d in data.get("dodane", []) if _norm(d)]
     return oceny, dodane, dt
+
+
+def _rdzenie(s: str) -> set[str]:
+    return {_rdzen(t) for t in _tokens(s) if t not in NIEZNACZACE}
+
+
+def przypisz_dowody(oceny: list[dict]) -> None:
+    """One quote cannot prove two facts (in place).
+
+    A "zachowany" fact whose quote shares no word with it, while the same words are the quote of
+    another fact that they DO match, is really missing ("kable na chodniku" <- "ludzie podchodzą").
+    Synonyms ("ciężarna" for "kobieta w ciąży") are untouched: no other fact claims that quote.
+    """
+    for i, o in enumerate(oceny):
+        if o["ocena"] != "zachowany" or _rdzenie(o["fragment"]) & _rdzenie(o["fakt"]):
+            continue
+        mine = _rdzenie(o["fragment"])
+        for j, other in enumerate(oceny):
+            if j == i or other["ocena"] != "zachowany":
+                continue
+            if mine & _rdzenie(other["fragment"]) and mine & _rdzenie(other["fakt"]):
+                o["ocena"], o["fragment"] = "brak", ""
+                break
 
 
 # --- pure logic (no LLM) ----------------------------------------------------------------------

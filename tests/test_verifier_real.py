@@ -39,6 +39,10 @@ CASES = [
      "smolna 10 kilkunastu osób bije się z kijami chłopak leży krwawi z nosa sklep obok wybita szyba nie wiadomo czy ktoś ma nóż ochroniarz uciekł", True),
     ("t08 poprawny skrót", T08, F08,
      "lipowa 3 piwnica zalana woda do kolan w piwnicy skrzynka elektryczna mieszkańcy wyszli wszyscy na zewnątrz nikt nie ranny", True),
+    ("t08 krótki z literówką", T08, F08,
+     "lipowa 3 piwnica zalana woda do kolan w piwnicy skrzynka elektryczna mieszkanci wyszli wszyscy na zewnątrz nikt nie ranny", True),
+    ("t08 minimalny", T08, F08,
+     "lipowa 3 piwnica zalana woda do kolan skrzynka elektryczna mieszkańcy wyszli wszyscy na zewnątrz nikt nie ranny", True),
     ("t08 zgubiony brak rannych", T08, F08,
      "lipowa 3 piwnica zalana woda do kolan skrzynka elektryczna mieszkańcy na zewnątrz", False),
     ("t05 poprawny skrót", T05, F05,
@@ -80,4 +84,4 @@ def test_verifier_regression_set():
     # a variant that loses a fact and still passes is the dangerous error
     dangerous = [n for n, e, p in results if not e and not p]
     assert not dangerous, f"Weryfikator przepuścił błędne skróty: {dangerous}"
-    assert len(wrong) <= 1, f"za dużo pomyłek: {wrong}"
+    assert not wrong, f"pomyłki Weryfikatora: {wrong}"

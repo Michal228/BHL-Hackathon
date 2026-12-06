@@ -8,7 +8,7 @@ from sedno.common import llm
 
 TEKST = ("pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam kobieta w ciąży "
          "i starsza pani na wózku")
-FAKTY = ["miejsce: Tamka 12", "autobus w wodzie", "kobieta w ciąży", "starsza pani na wózku"]
+FAKTY = ["miejsce: Tamka 12", "autobus w wodzie", "ciężarna", "seniorka na wózku"]
 R1 = {"zwiezly": "tamka 12 autobus w wodzie w środku ciężarna i seniorka na wózku",
       "krotki": "tamka 12 autobus w wodzie ciężarna seniorka na wózku",
       "minimalny": "tamka 12 autobus woda ciężarna seniorka"}
@@ -24,11 +24,16 @@ def fake_llm(monkeypatch, skracacz_out, failing, calls=None):
         if name == "fakty":
             return {"fakty": FAKTY}, 0.01
         skrot = user.split('Skrót: "')[1].rstrip('"')
-        oceny = [{"nr": i, "ocena": "zachowany", "fragment": skrot} for i in range(1, len(FAKTY) + 1)]
+        def quote(fact):  # like the real model: the words of the short text that carry the fact
+            stems = {w[:4] for w in fact.lower().replace(":", " ").split()}
+            return " ".join(t for t in skrot.split() if t[:4] in stems)
+        oceny = [{"nr": i, "ocena": "zachowany", "fragment": quote(f)} for i, f in enumerate(FAKTY, 1)]
         if skrot in failing:
             oceny[-1] = {"nr": len(FAKTY), "ocena": "brak", "fragment": ""}
         return {"oceny": oceny, "dodane": []}, 0.01
     monkeypatch.setattr(llm, "ask_json", ask_json)
+    # orchestration tests drive verdicts from the fake; the literal-presence rule has its own tests
+    monkeypatch.setattr(shrink, "fakt_doslownie_w_skrocie", lambda fakt, skrot: [])
 
 
 def test_picks_shortest_passing_variant(monkeypatch):
@@ -36,7 +41,7 @@ def test_picks_shortest_passing_variant(monkeypatch):
     events = []
     w = asyncio.run(shrink.skroc(TEKST, on_event=events.append))
     assert w.wariant == "krotki" and w.skrot == R1["krotki"] and w.runda == 1
-    assert w.odrzucone == {"minimalny": ["brak: starsza pani na wózku"]}
+    assert w.odrzucone == {"minimalny": ["brak: seniorka na wózku"]}
     assert set(w.oceny) == {"zwiezly", "krotki", "minimalny"}
     assert {"skracacz", "fakty", "porownanie", "razem"} <= set(w.czasy)
     kroki = [(e["krok"], e["faza"]) for e in events]
@@ -52,7 +57,7 @@ def test_round_two_gets_missing_facts(monkeypatch):
     w = asyncio.run(shrink.skroc(TEKST))
     assert w.runda == 2 and w.wariant == "krotki"
     second = [u for n, u in calls if n == "skracacz"][1]
-    assert "starsza pani na wózku" in second
+    assert "seniorka na wózku" in second
     assert "minimalny" in w.odrzucone and "zwiezly_r2" in w.odrzucone
 
 
@@ -72,10 +77,10 @@ def test_llm_down_sends_original(monkeypatch):
 
 def test_identical_variants_verified_once(monkeypatch):
     calls = []
-    same = {"zwiezly": "x y z", "krotki": "x y z", "minimalny": "x y z"}
+    same = {w: "tamka 12 autobus w wodzie ciężarna seniorka na wózku" for w in shrink.WARIANTY}
     fake_llm(monkeypatch, lambda u: same, failing=set(), calls=calls)
     w = asyncio.run(shrink.skroc(TEKST))
-    assert sum(1 for n, _ in calls if n == "porownanie") == 1
+    assert sum(1 for n, _ in calls if n == "porownanie") == w.runda  # once per round, not per variant
     assert w.wariant in same
 
 
@@ -111,3 +116,34 @@ def test_lost_negation():
     assert not shrink.zgubiona_negacja("nikt nie jest ranny", "nikt nie ranny")
     assert not shrink.zgubiona_negacja("kable na chodniku", "kable chodnik")
     assert shrink.zgubiona_negacja("w samochodzie nikogo nie ma", "ktoś w środku")
+
+
+def test_fact_literally_present():
+    sk = "lipowa 3 piwnica woda do kolan mieszkanci wyszli wszyscy na zewnątrz nikt nie ranny"
+    assert shrink.fakt_doslownie_w_skrocie("mieszkańcy już wyszli", sk) == ["mieszkanci", "wyszli"]
+    assert shrink.fakt_doslownie_w_skrocie("woda sięga do kolan", sk)
+    assert shrink.fakt_doslownie_w_skrocie("nikt nie jest ranny", sk)
+    assert shrink.fakt_doslownie_w_skrocie("miejsce: Lipowa 3", sk)
+    # never upgrades a lost negation, a different number or a missing word
+    assert not shrink.fakt_doslownie_w_skrocie("nie mają agregatu", "bateria 2 godziny agregat")
+    assert not shrink.fakt_doslownie_w_skrocie("miejsce: Lipowa 5", sk)
+    assert not shrink.fakt_doslownie_w_skrocie("osoby mają kije", "kilkunastu osób bije")
+    assert not shrink.fakt_doslownie_w_skrocie("w środku nikogo nie ma", "ktoś w środku")
+
+
+def test_literal_presence_overrides_strict_model(monkeypatch):
+    async def ask_json(system, user, schema, *, name="llm", model=None):
+        return {"oceny": [{"nr": 1, "fragment": "wzyscy", "ocena": "zmieniony"}], "dodane": []}, 0.0
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+    oceny, _, _ = asyncio.run(shrink.porownaj(["mieszkańcy już wyszli"], "mieszkanci wyszli wszyscy", "x"))
+    assert oceny[0]["ocena"] == "zachowany" and oceny[0]["fragment"] == "mieszkanci wyszli"
+
+
+def test_one_quote_cannot_prove_two_facts():
+    oceny = [
+        {"fakt": "kable leżą na chodniku", "ocena": "zachowany", "fragment": "ludzie podchodzą"},
+        {"fakt": "ludzie podchodzą", "ocena": "zachowany", "fragment": "ludzie podchodzą zabezpieczyć"},
+        {"fakt": "kobieta w ciąży", "ocena": "zachowany", "fragment": "ciężarna"},
+    ]
+    shrink.przypisz_dowody(oceny)
+    assert [o["ocena"] for o in oceny] == ["brak", "zachowany", "zachowany"]
