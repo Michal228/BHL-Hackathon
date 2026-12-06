@@ -30,3 +30,18 @@ An escaped word uses its UTF-8 bytes followed by byte symbol 256. One codes
 the entire text as one UTF-8 byte sequence followed by symbol 256 and preserves
 other whitespace exactly. Arithmetic bits follow MSB-first and the last byte
 is zero-padded. The packet supplies the word count separately.
+
+## Example Polish model
+
+`examples/arithmetic/ac_model.json` is a demo model trained on the included
+handwritten Polish corpus. It uses the same wire format. Both endpoints must
+load the same model when exchanging packets. Regenerate the demo model from
+the repository root with:
+
+```sh
+python -m examples.arithmetic.train_model examples/arithmetic/polish_corpus.txt examples/arithmetic/ac_model.json
+```
+
+The command prints the SHA-256 of the generated file. Evaluate compression
+using messages outside the training corpus and compare the payload size in
+bytes with the original UTF-8 size.

@@ -1,9 +1,46 @@
 import hashlib
+import json
 import random
+from pathlib import Path
 
 import pytest
 
+from examples.arithmetic.train_model import train_model
 from sedno.common import arith
+
+
+_DEMO_DIR = Path(__file__).resolve().parents[1] / "examples" / "arithmetic"
+
+
+def test_demo_model_matches_its_training_corpus():
+    corpus = (_DEMO_DIR / "polish_corpus.txt").read_text(encoding="utf-8").splitlines()
+    expected = json.loads((_DEMO_DIR / "ac_model.json").read_bytes())
+    assert train_model(corpus) == expected
+
+
+def test_demo_model_compresses_held_out_polish_texts(ac_model):
+    samples = (
+        "Ala ma kota",
+        "Tamka 12 ",
+        "Pożar w piwnicy przy Tamka 12. Jedna osoba uwięziona.",
+        "Dym w garażu przy Tamka 12. Karetka w drodze.",
+        "Potrzebna pomoc. Kobieta na wózku nie może wyjść.",
+        "Na ulicy Krótkiej woda zalewa parter budynku.",
+        "Pasażer autobusu jest przytomny, ale nie może wyjść.",
+        "Warszawa, ul. Żurawia 55/7. Brak prądu od godziny.",
+    )
+    corpus = (_DEMO_DIR / "polish_corpus.txt").read_text(encoding="utf-8").splitlines()
+    assert set(samples).isdisjoint(corpus)
+    fixture_size = sum(len(arith.encode_text(text)) for text in samples)
+    path = _DEMO_DIR / "ac_model.json"
+    arith.configure_model(path, hashlib.sha256(path.read_bytes()).hexdigest())
+    demo_size = 0
+    for text in samples:
+        payload = arith.encode_text(text)
+        assert arith.decode_text(payload, len(text.split())) == text
+        assert len(payload) < len(text.encode("utf-8"))
+        demo_size += len(payload)
+    assert demo_size < fixture_size
 
 
 def test_round_trip_10000_texts(ac_model):
