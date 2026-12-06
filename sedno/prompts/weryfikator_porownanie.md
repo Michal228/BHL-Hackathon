@@ -9,7 +9,8 @@ Dla każdego faktu (po numerze):
      "są", "sięga") to NADAL "zachowany". "mieszkanci wyszli" = "mieszkańcy już wyszli",
      "woda do kolan" = "woda sięga do kolan". Przykłady: "ciężarna" =
      "kobieta w ciąży", "uwięzieni" = "nie mogą wyjść", "seniorka" = "starsza pani",
-     "p3" = "trzecie piętro", "nikt nie ranny" = "nikt nie jest ranny", "m40" = "mężczyzna 40 lat".
+     "p3" = "trzecie piętro", "nikt nie ranny" = "nikt nie jest ranny", "m40" = "mężczyzna 40 lat",
+     "chyba zemdlał" = "prawdopodobnie zemdlał" = "nie wiadomo czy zemdlał".
    - "zmieniony": TYLKO gdy fragment mówi coś innego: inna liczba, przybliżenie zamienione na dokładną liczbę
      ("kilkunastu" → "12"), przekręcona nazwa ulicy lub inny numer domu, zgubiona negacja
      ("nikogo nie ma" → "ktoś jest"), zgubiona niepewność ("chyba oddycha" → "oddycha").

@@ -153,7 +153,10 @@ def opis_kroku(ev: dict) -> str:
     if k == "skracacz":
         return "\n".join(f"- **{n}** ({len(t.split())} sł.): {t}" for n, t in ev.get("warianty", {}).items())
     if k == "fakty":
-        return "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+        txt = "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+        if ev.get("prywatne"):
+            txt += "\n\nSzum, do usunięcia: " + "; ".join(ev["prywatne"])
+        return txt
     if k == "porownanie":
         lines = []
         for n, v in ev.get("werdykty", {}).items():
@@ -298,8 +301,11 @@ class NodeAgent:
     async def _wezwanie(self, sid: str, text: str) -> None:
         await self._nowe_block(sid)
         open_tools: dict[str, str] = {}
+        dopytaj: list[str] = []
 
         async def on_event(ev: dict) -> None:
+            if ev["krok"] == "fakty" and ev.get("dopytaj"):
+                dopytaj[:] = ev["dopytaj"]
             key = f"{ev['krok']}:{ev.get('runda', 1)}"
             if ev.get("faza") == "start":
                 open_tools[key] = await self._tool(sid, tytul_kroku(ev))
@@ -326,6 +332,9 @@ class NodeAgent:
         await self._say(sid, header)
         await self._say(sid, "**Fakty: oryginał → skrót**\n\n" + tabela_faktow(w))
         await self._say(sid, "```\n" + stats.karta(s) + "\n```")
+        if dopytaj:
+            await self._say(sid, "❓ **Dopytaj zgłaszającego** (możesz wysłać teraz i dopisać później):\n"
+                                 + "\n".join(f"- {q}" for q in dopytaj))
         rec = {"t": time.time(), "nr": nr, "wezel": WEZEL, "wynik": asdict(w), "staty": s,
                "bajty": len(pakiet), "kodek": kodek, "wyslano": False}
 

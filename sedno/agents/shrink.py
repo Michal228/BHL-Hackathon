@@ -35,10 +35,12 @@ SCHEMA_FAKTY = {
     "properties": {"fakty": {"type": "array", "items": {
         "type": "object",
         "properties": {"fakt": {"type": "string"},
-                       "rodzaj": {"type": "string", "enum": ["ratunkowy", "prywatny"]}},
+                       "rodzaj": {"type": "string", "enum": ["ratunkowy", "szum"]}},
         "required": ["fakt", "rodzaj"],
-    }}},
-    "required": ["fakty"],
+    }},
+        # questions the operator should ask the caller (missing address, breathing...)
+        "dopytaj": {"type": "array", "items": {"type": "string"}, "maxItems": 3}},
+    "required": ["fakty", "dopytaj"],
 }
 SCHEMA_POROWNANIE = {
     "type": "object",
@@ -207,24 +209,62 @@ async def skracacz(tekst: str, braki: list[str] | None = None,
     return {w: t for w, t in warianty.items() if t}, dt
 
 
-async def fakty(tekst: str) -> tuple[list[str], float, list[str]]:
-    """(facts the short text must keep, seconds, private facts it should drop)."""
+PYTANIE_O_ADRES = "Gdzie dokładnie jesteście? Podaj adres lub charakterystyczne miejsce."
+PYTANIE_O_DOKLADNE_MIEJSCE = "Podaj dokładne miejsce: ulica i numer, budynek, piętro lub sala."
+
+
+async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str]]:
+    """(facts the short text must keep, seconds, noise it should drop, questions for the caller)."""
     data, dt = await llm.ask_json(
         _prompt("weryfikator_fakty"), f'Wezwanie: "{_norm(tekst)}"', SCHEMA_FAKTY, name="fakty"
     )
-    out, prywatne = [], []
+    out, prywatne, bez_adresu = [], [], False
     for item in data.get("fakty", []):
         if isinstance(item, dict):
-            if item.get("rodzaj") == "prywatny":
-                # private matter with no bearing on the rescue (YouTube, games): should be dropped
+            if item.get("rodzaj") in ("szum", "prywatny"):
+                # noise with no bearing on the rescue (lecture, YouTube, games): should be dropped
                 if _norm(item.get("fakt", "")):
                     prywatne.append(_norm(item["fakt"]))
                 continue
             item = item.get("fakt", "")
         f = _norm(item)
-        if f and not brak_informacji(f) and not zmyslona_niepewnosc(f, tekst) and fakt_z_wezwania(f, tekst):
+        if f and brak_informacji(f):
+            bez_adresu = True
+        elif f and not zmyslona_niepewnosc(f, tekst) and fakt_z_wezwania(f, tekst):
             out.append(f)
-    return list(dict.fromkeys(out)), dt, prywatne  # drop duplicates, keep order
+    out = usun_duplikaty_niepewnosci(list(dict.fromkeys(out)))
+    dopytaj = [_norm(q) for q in data.get("dopytaj", []) if _norm(q)][:3]
+    miejsca = [f for f in out if f.lower().startswith("miejsce")]
+    pytanie = None
+    if bez_adresu or not miejsca:
+        pytanie = PYTANIE_O_ADRES  # no address is the one gap that always needs a question
+    elif not any(c.isdigit() for f in miejsca for c in f):
+        pytanie = PYTANIE_O_DOKLADNE_MIEJSCE  # "politechnika warszawska": a campus, not an address
+    if pytanie:
+        dopytaj = [pytanie] + [q for q in dopytaj if "adres" not in q.lower() and "gdzie" not in q.lower()
+                               and "miejsce" not in q.lower()][:2]
+    return out, dt, prywatne, dopytaj
+
+
+def _bez_niepewnosci(fakt: str) -> set[str]:
+    skip = NIEZNACZACE | _OGOLNE | {"chyba", "prawdopodobnie", "może", "możliwe", "pewnie"}
+    return {_rdzen(t) for t in _tokens(fakt) if t not in skip}
+
+
+def usun_duplikaty_niepewnosci(lista: list[str]) -> list[str]:
+    """"profesor chyba zemdlał" + "nie wiadomo czy profesor zemdlał" is one fact, said twice.
+
+    Keep the first (usually the caller's own words); drop a later uncertainty fact with the same
+    content words.
+    """
+    out: list[str] = []
+    for f in lista:
+        niepewny = any(m in f.lower() for m in _NIEPEWNOSC_FAKT)
+        if niepewny and any(_bez_niepewnosci(f) and _bez_niepewnosci(f) <= _bez_niepewnosci(g) | {"niew"}
+                            and any(m in g.lower() for m in _NIEPEWNOSC_FAKT) for g in out):
+            continue
+        out.append(f)
+    return out
 
 
 _OGOLNE = {"osoba", "osoby", "ktoś", "ma", "nie", "wiadomo", "czy", "jest", "są", "był", "była"}
@@ -440,10 +480,10 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
         async def run_fakty():
             r = await fakty(tekst)
             await _emit(on_event, krok="fakty", faza="koniec", runda=1, s=r[1], fakty=r[0],
-                        prywatne=r[2])
+                        prywatne=r[2], dopytaj=r[3])
             return r
 
-        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"], prywatne) = await asyncio.gather(
+        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"], prywatne, _) = await asyncio.gather(
             run_skracacz(), run_fakty()
         )
         zapas: tuple[str, str, int] | None = None  # best passing variant that still has private content

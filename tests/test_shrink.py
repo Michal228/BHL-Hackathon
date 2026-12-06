@@ -198,3 +198,32 @@ def test_clean_variant_beats_shorter_one_with_private_content():
     warianty = {"krotki": "czad ból głowy", "minimalny": "czad internet"}
     zb = {"krotki": [], "minimalny": ["internet"]}
     assert shrink.wybierz(warianty, {"krotki": [], "minimalny": []}, "", zb) == "krotki"
+
+
+def test_uncertainty_said_twice_is_one_fact():
+    out = shrink.usun_duplikaty_niepewnosci(
+        ["miejsce: politechnika warszawska", "profesor chyba zemdlał", "nie wiadomo czy profesor zemdlał"])
+    assert out == ["miejsce: politechnika warszawska", "profesor chyba zemdlał"]
+    two = ["mężczyzna chyba oddycha", "nie wiadomo czy ma puls"]
+    assert shrink.usun_duplikaty_niepewnosci(two) == two
+
+
+def test_missing_address_always_asks(monkeypatch):
+    async def ask_json(system, user, schema, *, name="llm", model=None):
+        return {"fakty": [{"fakt": "miejsce: nieznane", "rodzaj": "ratunkowy"},
+                          {"fakt": "rolnik spadł z drabiny", "rodzaj": "ratunkowy"},
+                          {"fakt": "mamy wykład", "rodzaj": "szum"}],
+                "dopytaj": ["Czy oddycha?"]}, 0.0
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+    f, _, szum, q = asyncio.run(shrink.fakty("rolnik spadł z drabiny mamy wykład"))
+    assert f == ["rolnik spadł z drabiny"] and szum == ["mamy wykład"]
+    assert q[0] == shrink.PYTANIE_O_ADRES and "Czy oddycha?" in q
+
+
+def test_place_without_number_asks_for_details(monkeypatch):
+    async def ask_json(system, user, schema, *, name="llm", model=None):
+        return {"fakty": [{"fakt": "miejsce: politechnika warszawska", "rodzaj": "ratunkowy"},
+                          {"fakt": "profesor chyba zemdlał", "rodzaj": "ratunkowy"}], "dopytaj": []}, 0.0
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+    _, _, _, q = asyncio.run(shrink.fakty("profesor politechnika warszawska chyba zemdlał"))
+    assert q == [shrink.PYTANIE_O_DOKLADNE_MIEJSCE]

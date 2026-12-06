@@ -103,7 +103,12 @@ def szczegoly(ev: dict) -> str:
             lines.insert(0, "Poprawki z poprzedniej rundy: " + "; ".join(ev["braki"]))
         return "\n".join(lines)
     if k == "fakty":
-        return "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+        txt = "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+        if ev.get("prywatne"):
+            txt += "\n\nSzum, do usunięcia: " + "; ".join(ev["prywatne"])
+        if ev.get("dopytaj"):
+            txt += "\n\nDo dopytania: " + " ".join(ev["dopytaj"])
+        return txt
     if k == "porownanie":
         return "\n".join(
             f"- **{n}** ✓ wszystkie fakty, nic nie dodano" if v["przechodzi"]
@@ -236,6 +241,9 @@ def wynik(msg: dict) -> None:
     pakiet, kodek = encode_packet(m)
     s = stats.staty(w, pakiet)
 
+    dopytaj = next((e.get("dopytaj") for e in msg["events"] if e["krok"] == "fakty" and e.get("dopytaj")), None)
+    if dopytaj:
+        st.info("\n".join(f"- {q}" for q in dopytaj), title="Dopytaj zgłaszającego", icon=":material/help:")
     if w.wariant == "oryginal":
         st.warning("Żaden skrót nie zachował wszystkich faktów, więc wysyłamy oryginał (nic nie ginie).",
                    title="Wysyłka oryginału", icon=":material/shield:")

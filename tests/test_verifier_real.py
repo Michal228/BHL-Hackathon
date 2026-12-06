@@ -119,3 +119,14 @@ def test_power_outage_kept_when_it_matters():
     w = asyncio.run(shrink.skroc(org))
     print(w.wariant, w.skrot)
     assert "prąd" in w.skrot.lower() and "respirator" in w.skrot.lower()
+
+
+@pytest.mark.skipif(not _model_ready(), reason="Ollama z modelem niedostępna")
+def test_uncertainty_kept_noise_dropped():
+    """Real case: 'chyba zemdlał' duplicated as 'nie wiadomo czy zemdlał' blocked every variant."""
+    org = "profesor politechnika warszawska chyba zemdlał mamy wykład programowania"
+    w = asyncio.run(shrink.skroc(org))
+    print(w.wariant, w.skrot, w.fakty)
+    assert w.wariant != "oryginal"
+    assert "chyba" in w.skrot or "prawdopodobnie" in w.skrot, "zgubiona niepewność"
+    assert "wykład" not in w.skrot and "programowania" not in w.skrot
