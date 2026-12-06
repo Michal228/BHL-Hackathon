@@ -44,10 +44,10 @@ SCHEMA_POROWNANIE = {
                 "type": "object",
                 "properties": {
                     "nr": {"type": "integer"},
+                    "fragment": {"type": "string"},  # evidence first, verdict second
                     "ocena": {"type": "string", "enum": list(OCENY)},
-                    "fragment": {"type": "string"},
                 },
-                "required": ["nr", "ocena", "fragment"],
+                "required": ["nr", "fragment", "ocena"],
             },
         },
         "dodane": {"type": "array", "items": {"type": "string"}},
@@ -113,10 +113,13 @@ async def fakty(tekst: str) -> tuple[list[str], float]:
     return list(dict.fromkeys(out)), dt  # drop duplicates, keep order
 
 
-async def porownaj(lista_faktow: list[str], skrot: str) -> tuple[list[dict], list[str], float]:
-    """Return (oceny [{fakt, ocena, fragment}] in fact order, dodane, seconds)."""
+async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> tuple[list[dict], list[str], float]:
+    """Return (oceny [{fakt, ocena, fragment}] in fact order, dodane, seconds).
+
+    The original is given only to judge "dodane" (an item present in the original is never added).
+    """
     numbered = "\n".join(f"{i}. {f}" for i, f in enumerate(lista_faktow, 1))
-    user = f"Fakty:\n{numbered}\n\nSkrót: \"{skrot}\""
+    user = f"ORYGINAŁ: \"{oryginal}\"\n\nFAKTY:\n{numbered}\n\nSkrót: \"{skrot}\""
     data, dt = await llm.ask_json(
         _prompt("weryfikator_porownanie"), user, SCHEMA_POROWNANIE, name="porownanie"
     )
@@ -168,13 +171,13 @@ def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
 # --- orchestration ----------------------------------------------------------------------------
 
 async def _runda(
-    nr: int, lista_faktow: list[str], warianty: dict[str, str], on_event: OnEvent
+    nr: int, lista_faktow: list[str], warianty: dict[str, str], on_event: OnEvent, oryginal: str = ""
 ) -> tuple[dict[str, list[dict]], dict[str, list[str]], float]:
     """Verify all distinct variant texts in parallel. Returns (oceny, problemy, seconds)."""
     await _emit(on_event, krok="porownanie", faza="start", runda=nr)
     t0 = time.perf_counter()
     unique = list(dict.fromkeys(warianty.values()))
-    results = await asyncio.gather(*(porownaj(lista_faktow, t) for t in unique))
+    results = await asyncio.gather(*(porownaj(lista_faktow, t, oryginal) for t in unique))
     by_text = dict(zip(unique, results))
     oceny = {w: by_text[t][0] for w, t in warianty.items()}
     wyniki = {w: problemy(by_text[t][0], by_text[t][1]) for w, t in warianty.items()}
@@ -242,7 +245,7 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
                             warianty=warianty)
                 if not warianty:
                     break
-            oceny, wyniki, dt = await _runda(runda, lista_faktow, warianty, on_event)
+            oceny, wyniki, dt = await _runda(runda, lista_faktow, warianty, on_event, tekst)
             czasy["porownanie" if runda == 1 else f"porownanie_r{runda}"] = dt
             suffix = "" if runda == 1 else f"_r{runda}"
             for w in warianty:
