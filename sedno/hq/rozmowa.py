@@ -58,7 +58,8 @@ def rozpoznaj(text: str, rola: Role = Role.OPER) -> Intencja:
         return i
     words = t.split()
 
-    m = re.search(r"(?:#|\bnr\.?\s*|\bzgloszeni\w*\s+|\botworz\s+|\bsprawa\s+|^)(\d{1,6})\b", t)
+    m = re.search(r"(?:#|\bnr\.?\s*|\bzgloszeni\w*\s+|\botworz\s+|\bsprawa\s+|\bzakoncz\w*\s+(?:interwencj\w*\s+)?"
+                  r"|\bzamknij\s+(?:interwencj\w*\s+)?|^)(\d{1,6})\b", t)
     if m:
         i.zgloszenie = int(m.group(1))
 
@@ -99,6 +100,9 @@ def rozpoznaj(text: str, rola: Role = Role.OPER) -> Intencja:
             i.akcja = "odpowiedz"  # free text from a service is its reply to the open case
         return i
 
+    if re.search(r"\b(zakoncz|zamknij|koniec interwencji|interwencja zakonczona)", t) and i.zgloszenie:
+        i.akcja = "zakoncz"
+        return i
     if re.search(r"\b(kolejk|lista zgloszen|co (mamy|czeka)|pokaz zgloszenia)", t) and not i.zgloszenie:
         i.akcja = "kolejka"
     elif re.search(r"\b(tablic|sytuacj|kto gdzie|kogo gdzie|gdzie (jedzie|jada|sa)|stan sluzb|podsumuj)", t):

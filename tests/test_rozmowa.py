@@ -38,3 +38,9 @@ def test_counting_questions_come_from_the_board():
     assert policz("ile ma policja?", board) == "Policja ma przydzielonych zgłoszeń: 1."
     assert policz("ile jest czerwonych?", board) == "Zgłoszeń w kolorze czerwony: 3."
     assert policz("gdzie jest straż?", board) is None
+
+
+def test_close_intervention_sentence():
+    i = rozpoznaj("zakończ 2")
+    assert i.akcja == "zakoncz" and i.zgloszenie == 2
+    assert rozpoznaj("zamknij interwencję #3").akcja == "zakoncz"

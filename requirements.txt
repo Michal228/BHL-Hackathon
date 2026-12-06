@@ -26,3 +26,6 @@ playwright
 httpx
 pyyaml
 agent-client-protocol>=1.1
+
+# presentation charts (prezentacja/generuj.py)
+matplotlib

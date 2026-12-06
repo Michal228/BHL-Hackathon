@@ -120,3 +120,22 @@ def test_http_and_udp_round_trip(tmp_path, ac_model, mode):
                 finally:
                     server.shutdown()
                     thread.join()
+
+
+def test_closing_an_intervention(tmp_path, ac_model):
+    from sedno.hq.service import Headquarters
+    from sedno.hq.db import Database
+    from sedno.link.api import MemoryLink
+    from sedno.common.models import Typ, Wiadomosc
+    node, link = MemoryLink.pair()
+    hq = Headquarters(Database(tmp_path / "hq.sqlite3"), link)
+    hq.start()
+    node.submit(Wiadomosc(Typ.ZGL, 1, 1, "tamka 12 pożar"))
+    hq.decide(Role.OPER, 1, Priority.RED, [Role.PSP], 0)
+    assert hq.close(Role.OPER, 1) == {"closed": True}
+    assert hq.close(Role.OPER, 1) == {"closed": False}
+    assert hq.queue(Role.OPER) == [] and hq.queue(Role.PSP) == []
+    assert hq.board(Role.OPER)["closed"] == 1
+    assert hq.detail(Role.OPER, 1)["closed_at"]          # history stays
+    with pytest.raises(HQError):
+        hq.close(Role.PSP, 1)
