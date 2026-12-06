@@ -14,7 +14,10 @@ streamlit-folium
 # Multi-agent / LLM / config
 langgraph>=1.2,<2
 pydantic>=2.7
+agent-client-protocol>=1.1,<2
+streamlit-flow-component>=1.6,<2
 requests
+pyyaml
 python-dotenv
 
 # Dev / testing

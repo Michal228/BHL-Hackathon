@@ -1,0 +1,3 @@
+# Codex-specific settings: run only when explicitly requested (like disable-model-invocation in Claude Code)
+policy:
+  allow_implicit_invocation: false
