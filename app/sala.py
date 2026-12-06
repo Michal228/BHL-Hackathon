@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import queue
 import sys
 import tempfile
@@ -25,6 +26,7 @@ from pathlib import Path
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("SEDNO_OLLAMA", "http://127.0.0.1:8093")
 
 from sedno.agents.operator import OperatorAgent  # noqa: E402
 from sedno.agents.shrink import WynikSkrotu, skroc, slowa, uzupelnij  # noqa: E402
@@ -38,9 +40,30 @@ from sedno.hq.rozmowa import policz, rozpoznaj  # noqa: E402
 from sedno.hq.service import Headquarters  # noqa: E402
 from sedno.link.api import MemoryLink  # noqa: E402
 from sedno.node.acp_server import wczytaj_model_ac  # noqa: E402
+from sedno.node.audio_api import start_embedded  # noqa: E402
+from sedno.node.local_ollama import ensure_local_ollama  # noqa: E402
+from sedno.node.whisper_model import ModelDownloadError  # noqa: E402
 
 st.set_page_config(page_title="SEDNO · 112 bez zasięgu", page_icon=":material/sos:", layout="wide",
                    initial_sidebar_state="collapsed")
+
+
+@st.cache_resource
+def local_services() -> tuple[str | None, str | None]:
+    audio_error = None
+    try:
+        start_embedded()
+    except (ModelDownloadError, RuntimeError, OSError) as exc:
+        audio_error = str(exc)
+    ollama_error = None
+    try:
+        ensure_local_ollama()
+    except (RuntimeError, OSError) as exc:
+        ollama_error = str(exc)
+    return audio_error, ollama_error
+
+
+AUDIO_SERVICE_ERROR, OLLAMA_SERVICE_ERROR = local_services()
 
 # The phone frame is the one custom style (the user asked for a phone look); everything else is theme.
 st.html("""<style>
@@ -130,7 +153,7 @@ def rozpoznaj_audio(audio: bytes, mime_type: str) -> str:
             reason = f"HTTP {exc.code}"
         raise RuntimeError(reason) from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError("Lokalne rozpoznawanie nie działa. Uruchom sedno.node.audio_api.") from exc
+        raise RuntimeError("Lokalne rozpoznawanie nie działa. Sprawdź model Whisper i uruchom ekran ponownie.") from exc
 
 
 def sluzby_md(services) -> str:
@@ -399,6 +422,8 @@ with c_tel:
                     nadaj(w)
                     st.rerun()
         nagranie = st.audio_input("Nagraj wezwanie", sample_rate=16000, key="tel_audio")
+        if AUDIO_SERVICE_ERROR:
+            st.caption(f"Rozpoznawanie głosu niedostępne: {AUDIO_SERVICE_ERROR}")
         if nagranie:
             audio_bytes = nagranie.getvalue()
             digest = hashlib.sha256(audio_bytes).hexdigest()
@@ -542,6 +567,8 @@ with c_op:
 
 with st.sidebar:
     st.caption("Demo")
+    if OLLAMA_SERVICE_ERROR:
+        st.warning(OLLAMA_SERVICE_ERROR, icon=":material/warning:")
     if S["kodek"]:
         st.warning(f"Kodek: {S['kodek']}", icon=":material/warning:")
     if st.button("Nowa sesja", icon=":material/restart_alt:", width="stretch"):
