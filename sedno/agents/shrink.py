@@ -98,6 +98,11 @@ def _tokens(s: str) -> list[str]:
 _FOLD = str.maketrans("ąćęłńóśźż", "acelnoszz")
 
 
+def _bez_ogonkow(s: str) -> str:
+    """Lowercase, diacritics folded: noisy input ("piec", "zaden", "wydaje mi sie") still matches."""
+    return s.lower().translate(_FOLD)
+
+
 def _rdzen(t: str) -> str:
     # crude stem, diacritics folded: "mieszkańcy" / "mieszkanci" / "mieszkańców" all match
     return t.translate(_FOLD)[:4]
@@ -145,8 +150,9 @@ def _liczby(s: str) -> set[int]:
         if digits:
             out.add(int(digits))
             continue
+        tf = _bez_ogonkow(t)
         for stem, val in L().liczebniki.items():
-            if t.startswith(stem):
+            if tf.startswith(_bez_ogonkow(stem)):
                 out.add(val)
                 break
     return out
@@ -157,8 +163,9 @@ def zgubiona_niepewnosc(oryginal: str, skrot: str) -> bool:
 
     Independent of the fact list, which can lose the uncertainty too. Only ever stricter.
     """
-    o, s = f" {oryginal.lower()} ", f" {skrot.lower()} "
-    return any(m in o for m in L().niepewnosc_wyrazna) and not any(m in s for m in L().niepewnosc_w_skrocie)
+    o, s = f" {_bez_ogonkow(oryginal)} ", f" {_bez_ogonkow(skrot)} "
+    return (any(_bez_ogonkow(m) in o for m in L().niepewnosc_wyrazna)
+            and not any(_bez_ogonkow(m) in s for m in L().niepewnosc_w_skrocie))
 
 
 def dodane_liczby(oryginal: str, skrot: str) -> list[str]:
@@ -182,7 +189,8 @@ def _ma_prefiks_negacji(t: str) -> bool:
 
 def zgubiona_negacja(fakt: str, fragment: str) -> bool:
     """Fact has a negation but the quoted evidence has none (N4). Can only make checks stricter."""
-    neg = lambda s: any(t in L().negacje or _ma_prefiks_negacji(t) for t in _tokens(s))  # noqa: E731
+    negacje = {_bez_ogonkow(n) for n in L().negacje}
+    neg = lambda s: any(_bez_ogonkow(t) in negacje or _ma_prefiks_negacji(t) for t in _tokens(s))  # noqa: E731
     return neg(fakt) and not neg(fragment)
 
 
@@ -289,8 +297,9 @@ def fakt_z_wezwania(fakt: str, oryginal: str) -> bool:
 
 def zmyslona_niepewnosc(fakt: str, oryginal: str) -> bool:
     """An uncertainty "fact" when the call expresses no uncertainty at all: invented, drop it."""
-    f, o = fakt.lower(), oryginal.lower()
-    return any(m in f for m in L().niepewnosc_fakt) and not any(m in o for m in L().niepewnosc_wezwanie)
+    f, o = _bez_ogonkow(fakt), _bez_ogonkow(oryginal)
+    return (any(_bez_ogonkow(m) in f for m in L().niepewnosc_fakt)
+            and not any(_bez_ogonkow(m) in o for m in L().niepewnosc_wezwanie))
 
 
 

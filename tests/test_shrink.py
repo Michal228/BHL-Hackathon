@@ -235,3 +235,9 @@ def test_nie_prefix_words_are_not_negations():
     assert not shrink.zgubiona_negacja("część poszkodowanych w nieciężkim stanie", "lżej ranni")
     assert shrink.zgubiona_negacja("mężczyzna nieprzytomny", "mężczyzna przytomny")
     assert shrink.zgubiona_negacja("nikogo nie ma", "ktoś jest")
+
+
+def test_guards_work_without_diacritics():
+    assert not shrink.dodane_liczby("piec osob rannych na trzecim pietrze", "5 rannych p3")
+    assert shrink.zgubiona_negacja("zaden lekarz nie dojechal", "lekarz dojechal")
+    assert shrink.zgubiona_niepewnosc("wydaje mi sie ze nie oddycha", "nie oddycha")

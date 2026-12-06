@@ -332,6 +332,75 @@ def report() -> None:
     SUMMARY.parent.mkdir(parents=True, exist_ok=True)
     SUMMARY.write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=1))
+    dokument(summary)
+
+
+NAZWY = {"pl_czysta": "PL, tekst", "pl_telefon": "PL, monolog telefoniczny", "pl_szum": "PL, zaszumiony",
+         "en_czysta": "EN, tekst (bez tłumaczenia)"}
+
+
+def dokument(summary: dict) -> None:
+    """docs/ewaluacja_dr.md: the same numbers as dr_summary.json, as tables."""
+    pr = summary["przebiegi"]
+    kol = [k for k in NAZWY if k in pr]
+    def wiersz(nazwa, f):
+        return f"| {nazwa} | " + " | ".join(f(pr[k]) for k in kol) + " |"
+    pct = lambda a, b: f"{a} ({round(100 * a / b)}%)" if b else "–"  # noqa: E731
+    lines = [
+        "# Ewaluacja Skracacza i Weryfikatora na Disaster Response Messages",
+        "",
+        f"Model: `{summary['model']}`, lokalnie przez Ollama. Źródło: {summary['zrodlo']}. Opis zestawu, "
+        "podziału i zastrzeżeń licencyjnych: `DATA.md`. Liczby generuje `python -m eval.dr_eval report` "
+        "z prawdziwych przebiegów; tekstów wiadomości nie ma w repozytorium.",
+        "",
+        "## Skracanie",
+        "",
+        "| | " + " | ".join(NAZWY[k] for k in kol) + " |",
+        "|---|" + "---|" * len(kol),
+        wiersz("wiadomości", lambda r: str(r["n"])),
+        wiersz("skrócone w rundzie 1", lambda r: pct(r["runda_1"], r["n"])),
+        wiersz("skrócone w rundzie 2", lambda r: pct(r["runda_2"], r["n"])),
+        wiersz("wysłany oryginał (bezpieczny fallback)", lambda r: pct(r["oryginal"], r["n"])),
+        wiersz("słowa: wejście → skrót (średnio)", lambda r: f"{r['slowa_wejscie_srednio']} → {r['slowa_skrot_srednio']}"),
+        wiersz("redukcja słów, wszystkie", lambda r: f"{r['redukcja_slow_pct_srednia']}%"),
+        wiersz("redukcja słów, tylko skrócone", lambda r: f"{r['redukcja_slow_pct_srednia_skroconych']}%"),
+        wiersz("redukcja bajtów pakietu vs UTF-8", lambda r: f"{r['redukcja_bajtow_pct_srednia']}%"),
+        wiersz("czas p50 / p95", lambda r: f"{r['czas_s_p50']} s / {r['czas_s_p95']} s"),
+        wiersz("skróty ze zmyśloną liczbą", lambda r: str(r["zmyslone_liczby"])),
+        wiersz("z pytaniami „dopytaj”", lambda r: pct(r["z_pytaniami_dopytaj"], r["n"])),
+        wiersz("z usuniętym szumem", lambda r: pct(r["z_usunietym_szumem"], r["n"])),
+        "",
+        "## Czy skrót znaczy to samo (miary niezależne od Weryfikatora)",
+        "",
+        "**Kategorie.** Ślepy klasyfikator (osobny prompt) przypisuje oryginałowi i skrótowi 10 kategorii "
+        "ze zbioru (pomoc medyczna, ratowanie, woda, jedzenie, schronienie, ofiary, bezpieczeństwo, "
+        "zaginieni, pożar, budynki). Porównujemy wyniki ze sobą i z etykietami ludzi.",
+        "",
+        "| | " + " | ".join(NAZWY[k] for k in kol) + " |",
+        "|---|" + "---|" * len(kol),
+    ]
+    k_kol = [k for k in kol if "kategorie" in pr[k]]
+    if k_kol:
+        kk = lambda f: "| " + " | ".join(f(pr[k]["kategorie"]) if k in k_kol else "–" for k in kol) + " |"  # noqa: E731
+        lines += [
+            "| zgodność etykiet oryginał ↔ skrót " + kk(lambda c: f"{c['zgodnosc_oryginal_vs_skrot_pct']}%"),
+            "| identyczny zestaw kategorii " + kk(lambda c: f"{c['identyczny_zestaw_kategorii_pct']}%"),
+            "| F1 vs etykiety ludzi: oryginał " + kk(lambda c: str(c["f1_vs_etykiety_oryginal"])),
+            "| F1 vs etykiety ludzi: skrót " + kk(lambda c: str(c["f1_vs_etykiety_skrot"])),
+        ]
+    lines += ["", "**Fakty wzorcowe** (50 ręcznych list faktów; niezależny sędzia sprawdza każdy fakt w "
+              "oryginale i w skrócie; liczymy tylko fakty, które sędzia znajduje w oryginale).", ""]
+    for k in kol:
+        f = pr[k].get("fakty_wzorcowe")
+        if f:
+            lines.append(f"- {NAZWY[k]}: {f['zachowane_w_skrocie_pct']}% faktów zachowanych w skrócie, "
+                         f"{f['wiadomosci_bez_utraty_pct']}% wiadomości bez żadnej utraty "
+                         f"({f['wiadomosci']} wiadomości, {f['fakty']} faktów; sędzia znajduje w oryginale "
+                         f"{f['sedzia_znajduje_w_oryginale_pct']}%).")
+    doc = ROOT / "docs" / "ewaluacja_dr.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"zapisano {doc.relative_to(ROOT)}")
 
 
 def main() -> None:
