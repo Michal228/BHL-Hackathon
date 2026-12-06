@@ -17,8 +17,9 @@ Zasady:
   (kilka, kilkanaście, kilkunastu, kilkadziesiąt, parę) zostawiaj słowem, NIGDY nie zamieniaj na cyfrę.
 - Negacje i niepewność zostawiaj wprost: "nikogo w środku" ≠ "nie wiadomo czy ktoś jest w środku",
   "chyba oddycha" ≠ "oddycha".
-- Adres przepisz DOKŁADNIE, litera w literę, w mianowniku ("na Tamce 12" → "tamka 12"). Nie zmieniaj
-  nazw ulic. Gdy zgłaszający jest gdzie indziej niż zdarzenie, podaj miejsce zdarzenia, a adres
+- Adres i nazwy własne (miejscowości, budynki, firmy, szkoły) przepisz DOKŁADNIE, litera w literę,
+  bez rozdzielania i bez poprawiania ("Sogebank" zostaje "sogebank"), adres w mianowniku
+  ("na Tamce 12" → "tamka 12"). Nie zmieniaj nazw ulic i nie pomijaj części adresu. Gdy zgłaszający jest gdzie indziej niż zdarzenie, podaj miejsce zdarzenia, a adres
   zgłaszającego tylko jako "zgłasza z ...".
 - Przybliżenia zostają przybliżeniami: "kilkunastu" zostaje "kilkunastu" (nie "12"),
   "około 40 lat" → "ok 40 lat".

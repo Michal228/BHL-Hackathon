@@ -21,7 +21,7 @@ class Jezyk:
     nieznaczace: frozenset[str]          # filler words: skipped when checking literal presence
     liczebniki: dict[str, int]           # number-word stem -> value
     negacje: frozenset[str]
-    prefiks_negacji: str | None          # "nie..." in Polish; None in English
+    prefiks_negacji: str | None          # kept for reference; see negacje_slowa
     niepewnosc_fakt: tuple[str, ...]     # uncertainty phrases inside a fact
     niepewnosc_wezwanie: tuple[str, ...] # uncertainty phrases inside a call
     ogolne: frozenset[str]               # generic words ignored when matching facts to the call
@@ -34,6 +34,7 @@ class Jezyk:
     pytanie_miejsce: str
     slowa_pytan_o_miejsce: tuple[str, ...]
     t: dict[str, str] = field(default_factory=dict)  # message templates
+    negacje_slowa: frozenset[str] = frozenset()      # one-word negations of a state ("nieprzytomny")
 
 
 PL = Jezyk(
@@ -53,6 +54,9 @@ PL = Jezyk(
     },
     negacje=frozenset({"nie", "nikt", "nikogo", "niczego", "nic", "brak", "bez", "żaden", "żadnych", "zero"}),
     prefiks_negacji="nie",
+    negacje_slowa=frozenset({"nieprzytomny", "nieprzytomna", "nieprzytomni", "nieprzytomnego", "nieczynny",
+                             "nieczynna", "nieczynne", "nieruchomy", "nieruchoma", "niesprawny", "niesprawna",
+                             "nieobecny", "nieobecna", "nieżywy", "nieżywa", "niewidoczny"}),
     niepewnosc_fakt=("nie wiadomo", "prawdopodobnie", "chyba", "może", "możliwe", "nie jest pewne"),
     niepewnosc_wezwanie=("chyba", "nie wiem", "może", "moze", "jakby", "prawdopodobnie", "nie wiadomo",
                          "podobno", "nie jestem pew", "wydaje mi się", "wydaje się", "nie widzę", "nie widac",

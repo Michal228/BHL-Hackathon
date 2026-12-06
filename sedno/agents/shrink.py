@@ -163,8 +163,12 @@ def dodane_liczby(oryginal: str, skrot: str) -> list[str]:
 
 
 def _ma_prefiks_negacji(t: str) -> bool:
-    p = L().prefiks_negacji
-    return bool(p) and t.startswith(p) and len(t) > len(p)
+    """Polish "nie-" words that ARE negations of a state ("nieprzytomny", "nieczynny").
+
+    Only a short explicit list: a bare prefix rule would also catch "niedaleko", "niebezpieczny",
+    "nieciężki", which are not lost negations (a real bug found on the Disaster Response data).
+    """
+    return t in L().negacje_slowa
 
 
 def zgubiona_negacja(fakt: str, fragment: str) -> bool:

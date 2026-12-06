@@ -227,3 +227,11 @@ def test_place_without_number_asks_for_details(monkeypatch):
     monkeypatch.setattr(llm, "ask_json", ask_json)
     _, _, _, q = asyncio.run(shrink.fakty("profesor politechnika warszawska chyba zemdlał"))
     assert q == [jezyk.PL.pytanie_miejsce]
+
+
+def test_nie_prefix_words_are_not_negations():
+    """Real bug on Disaster Response: 'niedaleko Sogebank' was treated as a negation."""
+    assert not shrink.zgubiona_negacja("niedaleko Sogebank", "sogebank")
+    assert not shrink.zgubiona_negacja("część poszkodowanych w nieciężkim stanie", "lżej ranni")
+    assert shrink.zgubiona_negacja("mężczyzna nieprzytomny", "mężczyzna przytomny")
+    assert shrink.zgubiona_negacja("nikogo nie ma", "ktoś jest")
