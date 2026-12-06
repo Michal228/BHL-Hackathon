@@ -20,18 +20,18 @@
    "z_usunietym_szumem": 14,
    "kodek": "kodek AC",
    "kategorie": {
-    "n": 18,
-    "zgodnosc_oryginal_vs_skrot_pct": 90.6,
-    "identyczny_zestaw_kategorii_pct": 50.0,
-    "f1_vs_etykiety_oryginal": 0.921,
-    "f1_vs_etykiety_skrot": 0.739
+    "n": 68,
+    "zgodnosc_oryginal_vs_skrot_pct": 93.5,
+    "identyczny_zestaw_kategorii_pct": 61.8,
+    "f1_vs_etykiety_oryginal": 0.857,
+    "f1_vs_etykiety_skrot": 0.758
    },
    "fakty_wzorcowe": {
-    "wiadomosci": 18,
-    "fakty": 59,
-    "sedzia_znajduje_w_oryginale_pct": 96.6,
-    "zachowane_w_skrocie_pct": 68.4,
-    "wiadomosci_bez_utraty_pct": 27.8
+    "wiadomosci": 50,
+    "fakty": 158,
+    "sedzia_znajduje_w_oryginale_pct": 94.3,
+    "zachowane_w_skrocie_pct": 64.4,
+    "wiadomosci_bez_utraty_pct": 30.0
    }
   }
  }

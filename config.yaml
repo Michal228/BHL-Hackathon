@@ -8,3 +8,4 @@ ac_model: resources/ac_model_v1.json   # A-format model trained on the SEDNO cor
 ac_model_sha: 1b317f074bc1bec139a51e19ea840d4ff6c0b108641b05c543ea84414362f729
 llm_options: {num_ctx: 4096, num_gpu: 99}
 tlumacz_na_en: false  # OFF: translation is not verified against the Polish original ("zemdlał" -> "passed away"); see eval/results/ab_pl_vs_en.json
+dopuszczalne_pominiecia: 2   # up to N secondary (background) facts may be missing; key facts never

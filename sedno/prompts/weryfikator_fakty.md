@@ -20,6 +20,10 @@ Zasady:
     uczelnia, szkoła), osoby, obrażenia, objawy, zatrucia, zagrożenia, kto jest sam, czego nie
     wiadomo, brak prądu, wody lub łączności.
   W razie wątpliwości wybierz "ratunkowy".
+- Przy każdym fakcie ustaw "waga": "kluczowy" dla: miejsce, co się stało, ile osób, ranni i ich stan,
+  kto szczególnie zagrożony, negacje, niepewność, zagrożenia oraz JAKIEJ POMOCY lub służby potrzeba
+  (policja, straż, lekarz, wydobycie spod gruzów); "pomocniczy" dla szczegółów tła, bez których wiadomo,
+  o co chodzi (od kiedy, dlaczego, co zostało w budynku, okoliczności).
 - "dopytaj": najwyżej 3 krótkie pytania do zgłaszającego o NAJWAŻNIEJSZE brakujące informacje:
   dokładny adres (gdy go brak lub jest niepełny), czy poszkodowany jest przytomny i oddycha (gdy
   ktoś zasłabł, upadł, jest ranny), ile osób jest poszkodowanych, czy są zagrożenia (ogień, gaz,
@@ -31,18 +35,18 @@ Zasady:
 
 Przykład
 Wezwanie: "pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam kobieta w ciąży i starsza pani na wózku kierowca uderzył się w głowę i krwawi ludzie nie mogą wyjść drzwi się zablokowały"
-{"fakty": [{"fakt": "miejsce: Tamka 12", "rodzaj": "ratunkowy"}, {"fakt": "autobus wjechał do wody", "rodzaj": "ratunkowy"}, {"fakt": "w autobusie kobieta w ciąży", "rodzaj": "ratunkowy"}, {"fakt": "w autobusie starsza pani", "rodzaj": "ratunkowy"}, {"fakt": "starsza pani na wózku", "rodzaj": "ratunkowy"}, {"fakt": "kierowca uderzył się w głowę", "rodzaj": "ratunkowy"}, {"fakt": "kierowca krwawi", "rodzaj": "ratunkowy"}, {"fakt": "ludzie nie mogą wyjść", "rodzaj": "ratunkowy"}, {"fakt": "drzwi zablokowane", "rodzaj": "ratunkowy"}], "dopytaj": []}
+{"fakty": [{"fakt": "miejsce: Tamka 12", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "autobus wjechał do wody", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "w autobusie kobieta w ciąży", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "w autobusie starsza pani", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "starsza pani na wózku", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "kierowca uderzył się w głowę", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "kierowca krwawi", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "ludzie nie mogą wyjść", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "drzwi zablokowane", "rodzaj": "ratunkowy", "waga": "kluczowy"}], "dopytaj": []}
 
 Przykład (brak adresu, okrzyk)
 Wezwanie: "Jezu kochany dziecko wpadło do studni nie wiem jak głęboko pomocy"
-{"fakty": [{"fakt": "miejsce: nieznane", "rodzaj": "ratunkowy"}, {"fakt": "dziecko wpadło do studni", "rodzaj": "ratunkowy"}, {"fakt": "nie wiadomo jak głęboka studnia", "rodzaj": "ratunkowy"}], "dopytaj": ["Gdzie dokładnie jesteście?", "Czy dziecko odpowiada, gdy je wołacie?"]}
+{"fakty": [{"fakt": "miejsce: nieznane", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "dziecko wpadło do studni", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "nie wiadomo jak głęboka studnia", "rodzaj": "ratunkowy", "waga": "kluczowy"}], "dopytaj": ["Gdzie dokładnie jesteście?", "Czy dziecko odpowiada, gdy je wołacie?"]}
 
 Przykład (informacje niezwiązane z ratowaniem)
 Wezwanie: "dziadek zasłabł w kuchni na Wilczej 4 nie odzywa się a ja nie mogę naładować telefonu żeby pograć bo nie ma prądu"
-{"fakty": [{"fakt": "miejsce: Wilcza 4", "rodzaj": "ratunkowy"}, {"fakt": "dziadek zasłabł w kuchni", "rodzaj": "ratunkowy"}, {"fakt": "dziadek nie odzywa się", "rodzaj": "ratunkowy"}, {"fakt": "zgłaszający nie może naładować telefonu do gier", "rodzaj": "szum"}], "dopytaj": ["Czy poszkodowany jest przytomny i oddycha?"]}
+{"fakty": [{"fakt": "miejsce: Wilcza 4", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "dziadek zasłabł w kuchni", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "dziadek nie odzywa się", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "zgłaszający nie może naładować telefonu do gier", "rodzaj": "szum", "waga": "pomocniczy"}], "dopytaj": ["Czy poszkodowany jest przytomny i oddycha?"]}
 
 Przykład (zgłaszający jest gdzie indziej niż zdarzenie)
 Wezwanie: "dzwonię z Marszałkowskiej 3 bo na Hożej 8 na drugim piętrze starszy pan upadł i nie może wstać chyba złamał nogę drzwi są zamknięte"
-{"fakty": [{"fakt": "miejsce: Hoża 8", "rodzaj": "ratunkowy"}, {"fakt": "zgłaszający z Marszałkowskiej 3", "rodzaj": "ratunkowy"}, {"fakt": "drugie piętro", "rodzaj": "ratunkowy"}, {"fakt": "starszy pan upadł", "rodzaj": "ratunkowy"}, {"fakt": "starszy pan nie może wstać", "rodzaj": "ratunkowy"}, {"fakt": "prawdopodobnie złamana noga", "rodzaj": "ratunkowy"}, {"fakt": "drzwi zamknięte", "rodzaj": "ratunkowy"}], "dopytaj": ["Czy poszkodowany jest przytomny i oddycha?"]}
+{"fakty": [{"fakt": "miejsce: Hoża 8", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "zgłaszający z Marszałkowskiej 3", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "drugie piętro", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "starszy pan upadł", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "starszy pan nie może wstać", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "prawdopodobnie złamana noga", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "drzwi zamknięte", "rodzaj": "ratunkowy", "waga": "kluczowy"}], "dopytaj": ["Czy poszkodowany jest przytomny i oddycha?"]}
 
 Zwróć tylko JSON.

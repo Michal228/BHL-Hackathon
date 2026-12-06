@@ -8,7 +8,9 @@ Zasady:
 - Zostaw: miejsce (dosłownie, z numerem), co się stało, ile osób, kto ranny i jak, kto szczególnie
   zagrożony (dzieci, ciężarne, seniorzy, niepełnosprawni), czego NIE ma, czego nie wiadomo,
   zagrożenia dla ratowników, czego potrzebują.
-- Usuń: emocje, powtórzenia, prośby, opisy dojścia, słowa bez informacji oraz wszystko, co nie
+- Zostaw, jakiej pomocy lub służby potrzebują ("potrzebna policja", "strażacy", "lekarze", "wydobycie
+  spod gruzów"). Usuwaj tylko puste prośby bez treści ("pomóżcie", "błagam").
+- Usuń: emocje, powtórzenia, puste prośby, opisy dojścia, słowa bez informacji oraz wszystko, co nie
   pomaga ratownikom (rozrywka, filmy, gry, internet do zabawy, narzekania). Brak prądu, wody lub
   łączności zostaw, jeśli wpływa na zagrożenie (respirator, winda, ogrzewanie).
 - Zamieniaj długie wyrażenia na krótsze o tym samym znaczeniu ("kobieta w ciąży" → "ciężarna",

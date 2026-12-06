@@ -25,11 +25,11 @@ Model: `qwen3:4b-instruct`, lokalnie przez Ollama. Źródło: Disaster Response 
 
 | | PL, tekst |
 |---|---|
-| zgodność etykiet oryginał ↔ skrót | 90.6% |
-| identyczny zestaw kategorii | 50.0% |
-| F1 vs etykiety ludzi: oryginał | 0.921 |
-| F1 vs etykiety ludzi: skrót | 0.739 |
+| zgodność etykiet oryginał ↔ skrót | 93.5% |
+| identyczny zestaw kategorii | 61.8% |
+| F1 vs etykiety ludzi: oryginał | 0.857 |
+| F1 vs etykiety ludzi: skrót | 0.758 |
 
 **Fakty wzorcowe** (50 ręcznych list faktów; niezależny sędzia sprawdza każdy fakt w oryginale i w skrócie; liczymy tylko fakty, które sędzia znajduje w oryginale).
 
-- PL, tekst: 68.4% faktów zachowanych w skrócie, 27.8% wiadomości bez żadnej utraty (18 wiadomości, 59 faktów; sędzia znajduje w oryginale 96.6%).
+- PL, tekst: 64.4% faktów zachowanych w skrócie, 30.0% wiadomości bez żadnej utraty (50 wiadomości, 158 faktów; sędzia znajduje w oryginale 94.3%).

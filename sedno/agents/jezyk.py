@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
@@ -157,4 +157,13 @@ def aktywny() -> Jezyk:
         from sedno.common.llm import config
 
         kod = str(config().get("lang", "pl"))
-    return PROFILE.get(kod, PL)
+    prof = PROFILE.get(kod, PL)
+    # prompt set override: e.g. "en_pl" = English instructions, Polish input/output and examples
+    zestaw = os.getenv("SEDNO_PROMPTY")
+    if zestaw is None and not JEZYK_ROBOCZY.get():
+        from sedno.common.llm import config
+
+        zestaw = config().get("prompty")
+    if zestaw and (PROMPTS / str(zestaw)).is_dir():
+        prof = replace(prof, prompty=PROMPTS / str(zestaw))
+    return prof

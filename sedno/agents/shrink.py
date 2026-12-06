@@ -36,8 +36,9 @@ SCHEMA_FAKTY = {
     "properties": {"fakty": {"type": "array", "items": {
         "type": "object",
         "properties": {"fakt": {"type": "string"},
-                       "rodzaj": {"type": "string", "enum": ["ratunkowy", "szum"]}},
-        "required": ["fakt", "rodzaj"],
+                       "rodzaj": {"type": "string", "enum": ["ratunkowy", "szum"]},
+                       "waga": {"type": "string", "enum": ["kluczowy", "pomocniczy"]}},
+        "required": ["fakt", "rodzaj", "waga"],
     }},
         # questions the operator should ask the caller (missing address, breathing...)
         "dopytaj": {"type": "array", "items": {"type": "string"}, "maxItems": 3}},
@@ -222,13 +223,27 @@ async def skracacz(tekst: str, braki: list[str] | None = None,
 
 
 
-async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str]]:
-    """(facts the short text must keep, seconds, noise it should drop, questions for the caller)."""
+_SLUZBY = ("polic", "straż", "straz", "strażak", "lekarz", "karetk", "pogotow", "ratownik", "medyczn", "szpital",
+           "wydoby", "ewakuac", "police", "fire", "doctor", "ambulance", "medical", "hospital", "rescue", "evacuat")
+
+
+def kluczowy_z_urzedu(fakt: str) -> bool:
+    """Facts the code never lets be dropped, whatever weight the model gave them."""
+    f = _bez_ogonkow(fakt)
+    return (f.startswith(_bez_ogonkow(L().miejsce)) or any(c.isdigit() for c in f) or bool(_liczby(fakt))
+            or zgubiona_negacja(fakt, "") or any(_bez_ogonkow(m) in f for m in L().niepewnosc_fakt)
+            or any(_bez_ogonkow(x) in f for x in _SLUZBY))
+
+
+async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str], set[str]]:
+    """(facts the short text must keep, seconds, noise it should drop, questions for the caller,
+    secondary facts that may be dropped)."""
     data, dt = await llm.ask_json(
         _prompt("weryfikator_fakty"), L().t["wezwanie"].format(_norm(tekst)), SCHEMA_FAKTY, name="fakty"
     )
-    out, prywatne, bez_adresu = [], [], False
+    out, prywatne, bez_adresu, pomocnicze = [], [], False, set()
     for item in data.get("fakty", []):
+        waga = item.get("waga") if isinstance(item, dict) else None
         if isinstance(item, dict):
             if item.get("rodzaj") in ("szum", "prywatny"):
                 # noise with no bearing on the rescue (lecture, YouTube, games): should be dropped
@@ -241,6 +256,8 @@ async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str]]:
             bez_adresu = True
         elif f and not zmyslona_niepewnosc(f, tekst) and fakt_z_wezwania(f, tekst):
             out.append(f)
+            if waga == "pomocniczy" and not kluczowy_z_urzedu(f):
+                pomocnicze.add(f)
     out = usun_duplikaty_niepewnosci(list(dict.fromkeys(out)))
     dopytaj = [_norm(q) for q in data.get("dopytaj", []) if _norm(q)][:3]
     miejsca = [f for f in out if f.lower().startswith(L().miejsce)]
@@ -251,7 +268,7 @@ async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str]]:
         pytanie = L().pytanie_miejsce  # "politechnika warszawska": a campus, not an address
     if pytanie:
         dopytaj = [pytanie] + [q for q in dopytaj if not any(w in q.lower() for w in L().slowa_pytan_o_miejsce)][:2]
-    return out, dt, prywatne, dopytaj
+    return out, dt, prywatne, dopytaj, {f for f in pomocnicze if f in out}
 
 
 def _bez_niepewnosci(fakt: str) -> set[str]:
@@ -388,9 +405,16 @@ def przypisz_dowody(oceny: list[dict]) -> None:
 
 # --- pure logic (no LLM) ----------------------------------------------------------------------
 
-def problemy(oceny: list[dict], dodane: list[str]) -> list[str]:
-    """Human-readable reasons a variant fails; empty list = variant passes."""
-    out = [f"{o['ocena']}: {o['fakt']}" for o in oceny if o["ocena"] != "zachowany"]
+def problemy(oceny: list[dict], dodane: list[str], pomocnicze: set[str] | None = None,
+             limit: int = 0) -> list[str]:
+    """Human-readable reasons a variant fails; empty list = variant passes.
+
+    Up to `limit` MISSING secondary facts are tolerated (config `dopuszczalne_pominiecia`); a changed
+    meaning ("zmieniony") always fails, and key facts may never be missing.
+    """
+    pom = pomocnicze or set()
+    pominiete = [o for o in oceny if o["ocena"] == "brak" and o["fakt"] in pom][:limit]
+    out = [f"{o['ocena']}: {o['fakt']}" for o in oceny if o["ocena"] != "zachowany" and o not in pominiete]
     out += [f"dodane: {d}" for d in dodane]
     return out
 
@@ -426,7 +450,8 @@ def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
 # --- orchestration ----------------------------------------------------------------------------
 
 async def _runda(
-    nr: int, lista_faktow: list[str], warianty: dict[str, str], on_event: OnEvent, oryginal: str = ""
+    nr: int, lista_faktow: list[str], warianty: dict[str, str], on_event: OnEvent, oryginal: str = "",
+    pomocnicze: set[str] | None = None,
 ) -> tuple[dict[str, list[dict]], dict[str, list[str]], float]:
     """Verify all distinct variant texts in parallel. Returns (oceny, problemy, seconds)."""
     await _emit(on_event, krok="porownanie", faza="start", runda=nr)
@@ -435,7 +460,8 @@ async def _runda(
     results = await asyncio.gather(*(porownaj(lista_faktow, t, oryginal) for t in unique))
     by_text = dict(zip(unique, results))
     oceny = {w: by_text[t][0] for w, t in warianty.items()}
-    wyniki = {w: problemy(by_text[t][0], by_text[t][1]) for w, t in warianty.items()}
+    limit = int(llm.config().get("dopuszczalne_pominiecia", 0))
+    wyniki = {w: problemy(by_text[t][0], by_text[t][1], pomocnicze, limit) for w, t in warianty.items()}
     dt = time.perf_counter() - t0
     await _emit(
         on_event, krok="porownanie", faza="koniec", runda=nr, s=dt,
@@ -514,10 +540,10 @@ async def _skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
         async def run_fakty():
             r = await fakty(tekst)
             await _emit(on_event, krok="fakty", faza="koniec", runda=1, s=r[1], fakty=r[0],
-                        prywatne=r[2], dopytaj=r[3])
+                        prywatne=r[2], dopytaj=r[3], pomocnicze=sorted(r[4]))
             return r
 
-        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"], prywatne, _) = await asyncio.gather(
+        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"], prywatne, _, pomocnicze) = await asyncio.gather(
             run_skracacz(), run_fakty()
         )
         zapas: tuple[str, str, int] | None = None  # best passing variant that still has private content
@@ -538,7 +564,7 @@ async def _skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
                             warianty=warianty)
                 if not warianty:
                     break
-            oceny, wyniki, dt = await _runda(runda, lista_faktow, warianty, on_event, tekst)
+            oceny, wyniki, dt = await _runda(runda, lista_faktow, warianty, on_event, tekst, pomocnicze)
             czasy["porownanie" if runda == 1 else f"porownanie_r{runda}"] = dt
             suffix = "" if runda == 1 else f"_r{runda}"
             for w in warianty:

@@ -19,6 +19,10 @@ Rules:
     school or hospital), people, injuries, symptoms, poisoning, dangers, who is alone, what is
     unknown, no power, water or connectivity.
   If in doubt, choose "ratunkowy".
+- For each fact set "waga": "kluczowy" for the place, what happened, how many people, the injured and
+  their state, who is especially at risk, negations, uncertainty, dangers and WHAT HELP or service is
+  needed (police, fire brigade, doctor, digging out); "pomocniczy" for background details without which
+  the message is still clear (since when, why, what is left in the building, circumstances).
 - "dopytaj": at most 3 short questions to the caller about the MOST important missing information:
   the exact address (when missing or incomplete), whether the person is conscious and breathing
   (when someone collapsed, fell or is injured), how many people are hurt, whether there are dangers
@@ -31,14 +35,14 @@ Rules:
 
 Example
 Call: "help we are at Rue Lamarre 12 a bus went into the river there is a pregnant woman and an old lady in a wheelchair the driver hit his head and is bleeding people cannot get out the doors are jammed"
-{"fakty": [{"fakt": "place: Rue Lamarre 12", "rodzaj": "ratunkowy"}, {"fakt": "bus went into the river", "rodzaj": "ratunkowy"}, {"fakt": "pregnant woman on the bus", "rodzaj": "ratunkowy"}, {"fakt": "old lady on the bus", "rodzaj": "ratunkowy"}, {"fakt": "old lady in a wheelchair", "rodzaj": "ratunkowy"}, {"fakt": "driver hit his head", "rodzaj": "ratunkowy"}, {"fakt": "driver is bleeding", "rodzaj": "ratunkowy"}, {"fakt": "people cannot get out", "rodzaj": "ratunkowy"}, {"fakt": "doors are jammed", "rodzaj": "ratunkowy"}], "dopytaj": []}
+{"fakty": [{"fakt": "place: Rue Lamarre 12", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "bus went into the river", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "pregnant woman on the bus", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "old lady on the bus", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "old lady in a wheelchair", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "driver hit his head", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "driver is bleeding", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "people cannot get out", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "doors are jammed", "rodzaj": "ratunkowy", "waga": "kluczowy"}], "dopytaj": []}
 
 Example (no address, exclamation)
 Call: "oh god a child fell into a well I don't know how deep help"
-{"fakty": [{"fakt": "place: unknown", "rodzaj": "ratunkowy"}, {"fakt": "child fell into a well", "rodzaj": "ratunkowy"}, {"fakt": "unknown how deep the well is", "rodzaj": "ratunkowy"}], "dopytaj": ["Where exactly are you?", "Does the child answer when you call?"]}
+{"fakty": [{"fakt": "place: unknown", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "child fell into a well", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "unknown how deep the well is", "rodzaj": "ratunkowy", "waga": "kluczowy"}], "dopytaj": ["Where exactly are you?", "Does the child answer when you call?"]}
 
 Example (information irrelevant to the rescue)
 Call: "grandpa collapsed in the kitchen at Pine Road 4 he is not answering and I can't charge my phone to play games because there is no power"
-{"fakty": [{"fakt": "place: Pine Road 4", "rodzaj": "ratunkowy"}, {"fakt": "grandfather collapsed in the kitchen", "rodzaj": "ratunkowy"}, {"fakt": "grandfather is not answering", "rodzaj": "ratunkowy"}, {"fakt": "caller cannot charge phone for games", "rodzaj": "szum"}], "dopytaj": ["Is he conscious and breathing?"]}
+{"fakty": [{"fakt": "place: Pine Road 4", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "grandfather collapsed in the kitchen", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "grandfather is not answering", "rodzaj": "ratunkowy", "waga": "kluczowy"}, {"fakt": "caller cannot charge phone for games", "rodzaj": "szum", "waga": "pomocniczy"}], "dopytaj": ["Is he conscious and breathing?"]}
 
 Return JSON only.
