@@ -44,10 +44,11 @@ st.set_page_config(page_title="SEDNO · 112 bez zasięgu", page_icon=":material/
 
 # The phone frame is the one custom style (the user asked for a phone look); everything else is theme.
 st.html("""<style>
-.st-key-telefon { max-width: 370px; margin: 0 auto; padding: 14px 14px 16px; border-radius: 44px;
+.st-key-telefon { max-width: 370px; margin: 0 auto; padding: 6px 14px 12px; border-radius: 44px;
   background: #050506; border: 9px solid #26262b; box-shadow: 0 0 0 1px #3b3b42, 0 28px 70px rgba(0,0,0,.6); }
 .st-key-op_historia:focus, .st-key-tel_historia:focus { outline: 1px solid #3b3b42; border-radius: 10px; }
-.st-key-notch { width: 120px; height: 24px; margin: -6px auto 2px; border-radius: 0 0 16px 16px; background: #26262b; }
+.st-key-naglowek { margin-top: -26px; }
+.st-key-notch { width: 120px; height: 20px; margin: 0 auto -6px; border-radius: 0 0 16px 16px; background: #26262b; }
 </style>""")
 
 # Chat windows take focus on click, so arrow keys scroll them, and they follow the newest message.
@@ -379,8 +380,8 @@ def liczby_przykladu() -> dict:
 
 
 L = liczby_przykladu()
-with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
-    with st.container(gap=None):
+with st.container(horizontal=True, vertical_alignment="top", gap="medium"):
+    with st.container(gap=None, key="naglowek"):
         st.markdown("# :red[:material/sos:] SEDNO")
         st.markdown(":gray[**Blackout, brak zasięgu GSM.**] Telefon wysyła wezwanie przez **LoRa**. Lokalni "
                     "**agenci AI** wyciągają z niego sedno i pilnują, by nie zginął żaden fakt, a nasz "
@@ -416,7 +417,7 @@ with c_tel:
             st.space("stretch")
             st.caption(":material/signal_cellular_off: brak GSM · :material/settings_input_antenna: LoRa")
         st.markdown("**:material/sos: SOS · SEDNO**", text_alignment="center")
-        with st.container(height=315, border=False, key="tel_historia"):
+        with st.container(height=280, border=False, key="tel_historia"):
             if not ss.tel:
                 st.space("large")
                 st.markdown("# :red[:material/emergency_share:]", text_alignment="center")
