@@ -16,7 +16,8 @@ Zasady:
   zgłaszającego tylko jako "zgłasza z ...".
 - Przybliżenia zostają przybliżeniami: "kilkunastu" zostaje "kilkunastu" (nie "12"),
   "około 40 lat" → "ok 40 lat".
-- Nie dodawaj niczego, czego nie ma w tekście. Nie zgaduj diagnoz.
+- Nie dodawaj niczego, czego nie ma w tekście: żadnych pięter, liczb, adresów ani diagnoz,
+  także tych z przykładów poniżej. Gdy w wezwaniu nie ma adresu, napisz "adres nieznany".
 - Pisz małymi literami, bez kropek i przecinków, ZAWSZE z polskimi znakami (ą ć ę ł ń ó ś ź ż).
 
 Zwróć 3 warianty:
@@ -31,5 +32,9 @@ Wezwanie: "pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam kobiet
 Przykład 2
 Wezwanie: "dzień dobry dzwonię z Dobrej 5 bo u sąsiada na drugim piętrze chyba się pali czuć dym ale nie wiem czy ktoś jest w mieszkaniu sąsiad ma chyba z 80 lat prąd nie działa więc winda stoi"
 {"zwiezly": "dobra 5 2 piętro prawdopodobnie pożar mieszkania czuć dym nie wiadomo czy ktoś w środku lokator około 80 lat brak prądu winda nie działa", "krotki": "dobra 5 2 piętro prawdopodobnie pożar dym nie wiadomo czy ktoś w środku lokator ok 80 lat brak prądu winda stoi", "minimalny": "dobra 5 p2 prawdopodobny pożar dym nie wiadomo czy ktoś w środku lokator ok 80 lat brak prądu winda stoi"}
+
+Przykład 3 (brak adresu)
+Wezwanie: "Jezu kochany dziecko wpadło do studni nie wiem jak głęboko pomocy"
+{"zwiezly": "adres nieznany dziecko wpadło do studni nie wiadomo jak głęboko", "krotki": "adres nieznany dziecko w studni głębokość nieznana", "minimalny": "adres nieznany dziecko w studni głębokość nieznana"}
 
 Zwróć tylko JSON.
