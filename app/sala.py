@@ -56,18 +56,6 @@ IKONA_KROKU = {"skracacz": ":material/content_cut:", "fakty": ":material/checkli
                "porownanie": ":material/compare_arrows:", "wybor": ":material/verified:", "tlumacz": ":material/translate:"}
 
 
-@st.cache_data
-def wyniki_ewaluacji() -> dict | None:
-    """Hero numbers come from the real evaluation (eval/results/dr_summary.json), never typed by hand."""
-    import json
-    p = Path(__file__).resolve().parents[1] / "eval" / "results" / "dr_summary.json"
-    try:
-        d = json.loads(p.read_text(encoding="utf-8"))["przebiegi"]["pl_czysta"]
-        return {"n": d["n"], "bajty": d["redukcja_bajtow_pct_srednia"], "slowa": d["redukcja_slow_pct_srednia_skroconych"],
-                "kategorie": d.get("kategorie", {}).get("zgodnosc_oryginal_vs_skrot_pct"), "liczby": d["zmyslone_liczby"],
-                "model": json.loads(p.read_text(encoding="utf-8")).get("model", "")}
-    except (OSError, KeyError, ValueError):
-        return None
 
 
 @st.cache_resource
@@ -101,34 +89,6 @@ ETAPY = [("tel", "Telefon"), ("agenci", "Agenci"), ("weryf", "Weryfikacja"), ("k
          ("lora", "LoRa"), ("op", "Operator"), ("sl", "Służby")]
 
 
-def diagram(aktywny: str, gotowe: set[str]) -> str:
-    return """flowchart LR
-    subgraph T["📱 Telefon · brak GSM"]
-      tel["Chaotyczne wezwanie"]
-    end
-    subgraph A["🧠 Agenci na laptopie · offline"]
-      agenci["✂️ Skracacz ‖ 📋 Fakty"]
-      weryf["🔎 Czy nic nie zginęło?"]
-      kod["📦 Koder arytmetyczny"]
-    end
-    subgraph E["📡 Eter LoRa"]
-      lora["dziesiątki bajtów, nie setki"]
-    end
-    subgraph C["🏢 Centrala"]
-      op["🧑‍✈️ Operator + agent"]
-      sl["🚒 🚑 🚓 Służby"]
-    end
-    tel --> agenci --> weryf --> kod --> lora --> op --> sl
-    sl -. "odpowiedź tą samą drogą" .-> tel
-    classDef node fill:#1c1c20,stroke:#3a3a40,color:#e4e4e7,rx:10,ry:10
-    classDef hot fill:#e5484d,stroke:#ff8589,color:#ffffff,stroke-width:2px
-    classDef done fill:#14532d,stroke:#22c55e,color:#e7ffe9
-    class tel,agenci,weryf,kod,lora,op,sl node
-    style T fill:#0f172a,stroke:#334155,color:#93c5fd
-    style A fill:#1e1b3a,stroke:#4c1d95,color:#c4b5fd
-    style E fill:#2a1215,stroke:#7f1d1d,color:#fca5a5
-    style C fill:#0f2a1c,stroke:#14532d,color:#86efac
-""" + "".join(f"    class {k} done\n" for k in gotowe) + (f"    class {aktywny} hot\n" if aktywny else "")
 
 
 def pasek_etapow(aktywny: str, gotowe: set[str]) -> None:
@@ -347,61 +307,32 @@ def operator_pisze(tekst: str, miejsce) -> None:
 
 BEZCZYNNY = ss.etap == "start" and not ss.tel and not ss.op
 
-# A real run of the agents on the flagship call (recorded), compressed live by the real codec.
+# A real run of the agents on the flagship call (recorded); bytes and airtime computed live by the real codec.
 PRZYKLAD_WEZWANIE = SCENARIUSZE[":material/directions_bus: Autobus w wodzie"]
 PRZYKLAD_SEDNO = ("tamka 12. autobus wjechał do wody. w środku ciężarna i seniorka na wózku. "
                   "kierowca krwawi z głowy. drzwi zablokowane, ludzie nie mogą wyjść.")
 
 
-def pokaz_kompresji() -> None:
-    b0 = len(PRZYKLAD_WEZWANIE.encode("utf-8"))
-    b1 = len(PRZYKLAD_SEDNO.encode("utf-8"))
+@st.cache_data
+def liczby_przykladu() -> dict:
     pakiet = codec.encode(Wiadomosc(Typ.ZGL, 1, 1, PRZYKLAD_SEDNO))
-    b2 = len(pakiet)
-    t0, r0 = stats.czas_lora(b0)
-    t2, r2 = stats.czas_lora(b2)
-    with st.container(border=True):
-        st.markdown("**:material/compress: Jak ściskamy jedno wezwanie**")
-        k1, k2, k3 = st.columns(3, gap="large")
-        with k1:
-            st.metric("1 · Wezwanie z telefonu", f"{b0} B", f"{len(PRZYKLAD_WEZWANIE.split())} słów", delta_color="off",
-                      delta_arrow="off")
-            st.caption(f"„{PRZYKLAD_WEZWANIE}”")
-        with k2:
-            st.metric("2 · Sedno od agentów AI", f"{b1} B", f"-{100 - round(100 * b1 / b0)}% · {len(PRZYKLAD_SEDNO.split())} słów",
-                      delta_color="inverse")
-            st.caption(f"„{PRZYKLAD_SEDNO}”  \n:green[:material/verified: 9/9 faktów zachowanych]")
-        with k3:
-            st.metric("3 · Pakiet z kodera arytmetycznego", f"{b2} B", f"-{100 - round(100 * b2 / b0)}% względem tekstu",
-                      delta_color="inverse")
-            st.code(" ".join(f"{x:02x}" for x in pakiet), language=None, wrap_lines=True)
-        st.progress(1.0, text=f"Zwykły tekst · {b0} B · {sek(t0)} w eterze · {r0} ramki LoRa")  # r0 >= 2 here
-        st.progress(b1 / b0, text=f"Po agentach · {b1} B")
-        ramki = lambda n: f"{n} ramka" if n == 1 else f"{n} ramki" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else f"{n} ramek"  # noqa: E731
-        st.progress(b2 / b0, text=f"SEDNO w eterze · {b2} B · {sek(t2)} · {ramki(r2)} · "
-                                  f"{t0 / t2:.1f}× krócej na kanale".replace(".", ","))
+    b0, b1, b2 = len(PRZYKLAD_WEZWANIE.encode()), len(PRZYKLAD_SEDNO.encode()), len(pakiet)
+    (t0, r0), (t2, r2) = stats.czas_lora(b0), stats.czas_lora(b2)
+    return {"b0": b0, "b1": b1, "b2": b2, "t0": t0, "t2": t2, "r0": r0, "r2": r2, "hex": pakiet.hex(" ")}
 
 
-if BEZCZYNNY:
-    st.markdown("# :red[:material/sos:] SEDNO", text_alignment="center")
-    st.markdown("### Blackout, brak zasięgu GSM", text_alignment="center")
-    st.markdown(":gray[Telefon wysyła wezwanie przez LoRa: agenci skracają je do sedna, sprawdzają, że nic nie "
-                "zginęło, a koder ściska do kilkudziesięciu bajtów. **Wszystko lokalnie.**]", text_alignment="center")
-    st.space("small")
-    pokaz_kompresji()
-    w = wyniki_ewaluacji()
-    if w:
-        with st.container(horizontal=True, horizontal_alignment="center", gap="medium"):
-            st.metric("Mniej bajtów w eterze", f"−{w['bajty']:.0f}%", border=True, width=220)
-            st.metric("Mniej słów w skrócie", f"−{w['slowa']:.0f}%", border=True, width=220)
-            if w["kategorie"]:
-                st.metric("Ten sam sens (kategorie)", f"{w['kategorie']:.1f}%".replace(".", ","), border=True, width=220)
-            st.metric("Zmyślonych liczb", str(w["liczby"]), border=True, width=220)
-        st.caption(f"Średnio na {w['n']} prawdziwych wiadomościach z katastrof (Disaster Response Messages), "
-                   f"model {w['model']} uruchomiony lokalnie.", text_alignment="center")
-    st.mermaid_chart(diagram("", set()), alt="Przepływ: telefon bez GSM, agenci na laptopie, eter LoRa, centrala i służby")
-else:
-    st.markdown("#### :red[:material/sos:] SEDNO :gray[· wezwanie pomocy bez zasięgu]")
+L = liczby_przykladu()
+with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
+    with st.container(gap=None):
+        st.markdown("### :red[:material/sos:] SEDNO :gray[· Blackout, brak zasięgu GSM]")
+        st.caption("Telefon wysyła wezwanie przez LoRa: agenci skracają je do sedna, sprawdzają, że nic nie zginęło, "
+                   "a koder ściska do kilkudziesięciu bajtów. Wszystko lokalnie.")
+    st.metric("Agenci AI", f"-{100 - round(100 * L['b1'] / L['b0'])}%", f"{L['b0']} → {L['b1']} B",
+              delta_color="off", delta_arrow="off", border=True, width=150)
+    st.metric("Koder arytm.", f"-{100 - round(100 * L['b2'] / L['b0'])}%", f"{L['b0']} → {L['b2']} B",
+              delta_color="off", delta_arrow="off", border=True, width=150)
+    st.metric("Eter LoRa", sek(L["t2"]), f"zamiast {sek(L['t0'])}", delta_color="off", delta_arrow="off",
+              border=True, width=150)
 
 c_tel, c_flow, c_op = st.columns([1.0, 1.35, 1.15], gap="large")
 
@@ -498,8 +429,14 @@ with c_flow:
             st.code(" ".join(f"{x:02x}" for x in fr["bajty"]), language=None, wrap_lines=True)
             st.caption(f"„{fr['tekst']}”")
     elif not ss.kroki:
-        st.caption("Wybierz przykład w telefonie: zobaczysz na żywo, jak agenci rozkładają wezwanie na fakty, "
-                   "skracają je i sprawdzają nawzajem.", text_alignment="center")
+        with st.container(border=True):
+            st.markdown("**Przykład** :gray[· wybierz scenariusz w telefonie, a zobaczysz to na żywo]")
+            st.caption(f"Wezwanie: „{PRZYKLAD_WEZWANIE}”")
+            st.markdown(f":material/content_cut: **{PRZYKLAD_SEDNO}**  \n:green[:material/verified: 9/9 faktów zachowanych]")
+            st.code(L["hex"], language=None, wrap_lines=True)
+            st.progress(1.0, text=f"Zwykły tekst · {L['b0']} B · {sek(L['t0'])} w eterze")
+            st.progress(L["b1"] / L["b0"], text=f"Po agentach · {L['b1']} B")
+            st.progress(L["b2"] / L["b0"], text=f"Po koderze · {L['b2']} B · {sek(L['t2'])} w eterze")
 
 # RIGHT: the single operator
 with c_op:
