@@ -169,3 +169,32 @@ def test_unknown_place_is_not_a_fact():
     assert shrink.brak_informacji("adres nieznany")
     assert not shrink.brak_informacji("miejsce: Lipowa 3")
     assert not shrink.brak_informacji("nie wiadomo czy ktoś jest w środku")
+
+
+def test_invented_uncertainty_is_dropped():
+    czad = "Otrułem się czadem, boli mnie głowa"
+    assert shrink.zmyslona_niepewnosc("nie wiadomo czy potrzebuje pomocy", czad)
+    assert not shrink.zmyslona_niepewnosc("osoba otruła się czadem", czad)
+    assert not shrink.zmyslona_niepewnosc("mężczyzna chyba oddycha", "leży nieprzytomny chyba oddycha")
+    assert not shrink.zmyslona_niepewnosc("nie wiadomo czy ktoś ma nóż", "nie wiem czy ktoś ma nóż")
+
+
+def test_fact_must_come_from_the_call():
+    czad = "Otrułem się czadem, boli mnie głowa, chce żeby internet wrócił"
+    assert not shrink.fakt_z_wezwania("nie ma potrzeby pomocy ratunkowej", czad)
+    assert shrink.fakt_z_wezwania("osoba otruła się czadem", czad)
+    assert shrink.fakt_z_wezwania("osoba ma bóle głowy", czad)
+    assert shrink.fakt_z_wezwania("miejsce: Tamka 12", "jesteśmy na Tamce 12")
+
+
+def test_private_content_detection():
+    prywatne = ["zgłaszający chce aby internet wrócił", "nie może obejrzeć filmików w YouTubie"]
+    assert shrink.zbedne_tresci("otrułem się czadem ból głowy internet nie działa", prywatne) == [prywatne[0]]
+    assert len(shrink.zbedne_tresci("czad ból głowy nie mogę obejrzeć filmików", prywatne)) == 1
+    assert shrink.zbedne_tresci("otrułem się czadem ból głowy", prywatne) == []
+
+
+def test_clean_variant_beats_shorter_one_with_private_content():
+    warianty = {"krotki": "czad ból głowy", "minimalny": "czad internet"}
+    zb = {"krotki": [], "minimalny": ["internet"]}
+    assert shrink.wybierz(warianty, {"krotki": [], "minimalny": []}, "", zb) == "krotki"

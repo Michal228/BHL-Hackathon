@@ -96,3 +96,26 @@ def test_no_address_call_is_never_made_worse():
     assert len(w.skrot.split()) <= len(org.split())
     assert not shrink.dodane_liczby(org, w.skrot), "skrót zawiera liczbę, której nie ma w wezwaniu"
     assert not any("matko" in f or "boska" in f for f in w.fakty), "okrzyk potraktowany jako fakt"
+
+
+@pytest.mark.skipif(not _model_ready(), reason="Ollama z modelem niedostępna")
+def test_irrelevant_details_are_dropped():
+    """Real case: internet / YouTube kept as 'facts' next to carbon monoxide poisoning."""
+    org = ("Otrułem się czadem, boli mnie głowa, chce żeby internet wrócił nie moge obejrzec swoich "
+           "filmików w YouTubie")
+    w = asyncio.run(shrink.skroc(org))
+    print(w.wariant, w.skrot, w.fakty)
+    tekst = w.skrot.lower()
+    assert "czad" in tekst and "głow" in tekst, "zgubiono zatrucie lub objaw"
+    assert "youtub" not in tekst and "filmik" not in tekst and "internet" not in tekst
+    assert w.wariant != "oryginal"
+
+
+@pytest.mark.skipif(not _model_ready(), reason="Ollama z modelem niedostępna")
+def test_power_outage_kept_when_it_matters():
+    """Blackout: no power is a key fact when someone depends on a respirator."""
+    org = ("proszę przyjechać na Oboźną 7 trzecie piętro nie ma prądu od rana mój tata jest pod "
+           "respiratorem domowym bateria wystarczy na jakieś 2 godziny nie mamy agregatu")
+    w = asyncio.run(shrink.skroc(org))
+    print(w.wariant, w.skrot)
+    assert "prąd" in w.skrot.lower() and "respirator" in w.skrot.lower()
