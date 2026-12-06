@@ -69,9 +69,14 @@ AUDIO_SERVICE_ERROR, OLLAMA_SERVICE_ERROR = local_services()
 st.html("""<style>
 .st-key-telefon { max-width: 370px; margin: 0 auto; padding: 6px 14px 12px; border-radius: 44px;
   background: #050506; border: 9px solid #26262b; box-shadow: 0 0 0 1px #3b3b42, 0 28px 70px rgba(0,0,0,.6); }
+.st-key-zona_zglaszajacego { padding: 14px 18px; border: 1px solid #623a42;
+  border-top: 3px solid #e5484d; border-radius: 22px; background: #171316; }
+.st-key-zona_operatora { padding: 14px 18px; border: 1px solid #35546a;
+  border-top: 3px solid #67b9d8; border-radius: 22px; background: #111a22; }
 .st-key-op_historia:focus, .st-key-tel_historia:focus { outline: 1px solid #3b3b42; border-radius: 10px; }
-.st-key-naglowek { margin-top: -26px; }
 .st-key-notch { width: 120px; height: 20px; margin: 0 auto -6px; border-radius: 0 0 16px 16px; background: #26262b; }
+[data-testid="stHeader"], [data-testid="stExpandSidebarButton"], [data-testid="stFooter"] { display: none !important; }
+[data-testid="stMainBlockContainer"] { padding-top: 1rem !important; padding-bottom: 0 !important; }
 </style>""")
 
 # Chat windows take focus on click, so arrow keys scroll them, and they follow the newest message.
@@ -388,42 +393,49 @@ def operator_pisze(tekst: str, miejsce) -> None:
 
 BEZCZYNNY = ss.etap == "start" and not ss.tel and not ss.op
 
-# A real run of the agents on the flagship call (recorded); bytes and airtime computed live by the real codec.
-PRZYKLAD_WEZWANIE = SCENARIUSZE[":material/directions_bus: Autobus w wodzie"]
-PRZYKLAD_SEDNO = ("tamka 12. autobus wjechał do wody. w środku ciężarna i seniorka na wózku. "
-                  "kierowca krwawi z głowy. drzwi zablokowane, ludzie nie mogą wyjść.")
+# The example uses a concise rendering of the respirator call; packet size and airtime use the real codec.
+PRZYKLAD_WEZWANIE = SCENARIUSZE[":material/power_off: Respirator bez prądu"]
+PRZYKLAD_SEDNO = ("Oboźną 7 p3. Brak prądu od rana. Tata na domowym respiratorze, "
+                  "bateria ok 2h, brak agregatu.")
 
 
 @st.cache_data
 def liczby_przykladu() -> dict:
     pakiet = codec.encode(Wiadomosc(Typ.ZGL, 1, 1, PRZYKLAD_SEDNO))
-    b0, b1, b2 = len(PRZYKLAD_WEZWANIE.encode()), len(PRZYKLAD_SEDNO.encode()), len(pakiet)
+    b0, b2 = len(PRZYKLAD_WEZWANIE.encode()), len(pakiet)
     (t0, r0), (t2, r2) = stats.czas_lora(b0), stats.czas_lora(b2)
-    return {"b0": b0, "b1": b1, "b2": b2, "t0": t0, "t2": t2, "r0": r0, "r2": r2, "hex": pakiet.hex(" ")}
+    return {"b0": b0, "b2": b2, "t0": t0, "t2": t2, "r0": r0, "r2": r2, "hex": pakiet.hex(" ")}
 
 
 L = liczby_przykladu()
-with st.container(horizontal=True, vertical_alignment="top", gap="medium"):
-    with st.container(gap=None, key="naglowek"):
-        st.markdown("# :red[:material/sos:] SEDNO")
-        st.markdown(":gray[**Blackout, brak zasięgu GSM.**] Telefon wysyła wezwanie przez **LoRa**. Lokalni "
-                    "**agenci AI** wyciągają z niego sedno i pilnują, by nie zginął żaden fakt, a nasz "
-                    f"**autorski model kompresji** ściska je z **:red[{L['b0']} B] do :green[{L['b2']} B]**. "
-                    "Zero internetu, wszystko na laptopie.")
+with st.container(horizontal=True, vertical_alignment="center", gap="small", key="naglowek"):
+    st.markdown("# :red[:material/sos:] SEDNO")
+    st.space("stretch")
+    if st.button("Wyczyść historię", icon=":material/restart_alt:", key="reset_demo"):
+        ss.clear()
+        st.rerun()
+
+
+def karta_kompresji() -> str:
     pas = lambda nazwa, b, kolor: (  # noqa: E731
         f'<div style="display:flex;align-items:center;gap:10px;margin:5px 0;font:500 13px Inter,sans-serif">'
         f'<div style="width:118px;color:#a1a1aa">{nazwa}</div>'
         f'<div style="flex:1;background:#1c1c20;border-radius:6px;height:14px">'
         f'<div style="width:{100 * b / L["b0"]:.0f}%;height:14px;border-radius:6px;background:{kolor}"></div></div>'
         f'<div style="width:52px;text-align:right;color:#f4f4f5;font-weight:700">{b} B</div></div>')
-    st.html('<div style="padding:10px 14px;border:1px solid #2e2e33;border-radius:12px;background:#151518">'
-            + pas("Zwykły tekst", L["b0"], "#e5484d") + pas("Agenci AI", L["b1"], "#f59e0b")
-            + pas("Autorski koder", L["b2"], "#22c55e")
+    return ('<div style="padding:10px 14px;border:1px solid #2e2e33;border-radius:12px;background:#151518">'
+            + pas("Oryginał", L["b0"], "#e5484d")
+            + pas("Po kompresji", L["b2"], "#22c55e")
             + f'<div style="font:12px Inter,sans-serif;color:#a1a1aa;margin-top:6px">Eter LoRa: '
               f'<b style="color:#22c55e">{sek(L["t2"])}</b> zamiast <b style="color:#e5484d">{sek(L["t0"])}</b> · '
-              f'<b style="color:#f4f4f5">-{100 - round(100 * L["b2"] / L["b0"])}%</b> bajtów</div></div>', width=470)
+              f'<b style="color:#f4f4f5">-{100 - round(100 * L["b2"] / L["b0"])}%</b> bajtów</div></div>')
 
-c_tel, c_flow, c_op = st.columns([1.0, 1.35, 1.15], gap="large")
+c_user, c_op = st.columns([2.35, 1.15], gap="large")
+with c_user:
+    with st.container(key="zona_zglaszajacego"):
+        st.caption(":material/person: ZGŁASZAJĄCY · TELEFON I AGENCI")
+        c_tel, c_flow = st.columns([1.0, 1.35], gap="large")
+c_op_inner = c_op.container(key="zona_operatora")
 
 # incoming replies -> phone
 for m in S["skrzynka"][ss.odebrane:]:
@@ -439,7 +451,7 @@ with c_tel:
             st.caption("21:47")
             st.space("stretch")
             st.caption(":material/signal_cellular_off: brak GSM · :material/settings_input_antenna: LoRa")
-        st.markdown("**:material/sos: SOS · SEDNO**", text_alignment="center")
+        st.markdown("**:material/person: ZGŁASZAJĄCY · SOS**", text_alignment="center")
         with st.container(height=280, border=False, key="tel_historia"):
             if not ss.tel:
                 st.space("large")
@@ -536,27 +548,22 @@ with c_flow:
         if fr.pop("nowy", False):
             for k in range(41):
                 t = b * k / 40
-                p1.progress(min(1.0, t / a), text=f"SEDNO · {sek(min(t, a))}" + (" · dostarczone" if t >= a else ""))
-                p2.progress(min(1.0, t / b), text=f"Zwykły SMS · {sek(t)}")
+                p1.progress(min(1.0, t / a), text=f"Po kompresji · {sek(min(t, a))}" + (" · dostarczone" if t >= a else ""))
+                p2.progress(min(1.0, t / b), text=f"Oryginał · {sek(t)}")
                 time.sleep(b * 0.5 / 40)
-        p1.progress(1.0, text=f"SEDNO · {sek(a)} · dostarczone")
-        p2.progress(1.0, text=f"Zwykły SMS · {sek(b)}")
-        with st.expander("Pakiet na żywo", icon=":material/data_object:"):
-            st.code(" ".join(f"{x:02x}" for x in fr["bajty"]), language=None, wrap_lines=True)
-            st.caption(f"„{fr['tekst']}”")
+        p1.progress(1.0, text=f"Po kompresji · {sek(a)} · dostarczone")
+        p2.progress(1.0, text=f"Oryginał · {sek(b)}")
     elif not ss.kroki:
         with st.container(border=True):
             st.markdown("**Przykład** :gray[· wybierz scenariusz w telefonie, a zobaczysz to na żywo]")
             st.caption(f"Wezwanie: „{PRZYKLAD_WEZWANIE}”")
-            st.markdown(f":material/content_cut: **{PRZYKLAD_SEDNO}**  \n:green[:material/verified: 9/9 faktów zachowanych]")
+            st.markdown(f":material/content_cut: **{PRZYKLAD_SEDNO}**")
             st.code(L["hex"], language=None, wrap_lines=True)
-            st.progress(1.0, text=f"Zwykły tekst · {L['b0']} B · {sek(L['t0'])} w eterze")
-            st.progress(L["b1"] / L["b0"], text=f"Po agentach · {L['b1']} B")
-            st.progress(L["b2"] / L["b0"], text=f"Po autorskim koderze · {L['b2']} B · {sek(L['t2'])} w eterze")
+            st.html(karta_kompresji())
 
 # RIGHT: the single operator
-with c_op:
-    st.subheader("Centrala", anchor=False)
+with c_op_inner:
+    st.subheader("Operator · Centrala", anchor=False)
     board = HQ.board(Role.OPER)
     with st.container(horizontal=True):
         st.metric("Do decyzji", board["waiting_for_decision"], border=True)
@@ -617,7 +624,3 @@ with st.sidebar:
         st.warning(OLLAMA_SERVICE_ERROR, icon=":material/warning:")
     if S["kodek"]:
         st.warning(f"Kodek: {S['kodek']}", icon=":material/warning:")
-    if st.button("Nowa sesja", icon=":material/restart_alt:", width="stretch"):
-        st.cache_resource.clear()
-        ss.clear()
-        st.rerun()
