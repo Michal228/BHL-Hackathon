@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from sedno.common.llm import LLMError
 
 from .models import HQError, Priority, Role
-from .presentation import COLORS, detail_text, parse_priority, parse_service, services_text
+from .presentation import (
+    COLORS, board_context, board_text, detail_text, parse_priority, parse_service, queue_text, services_text,
+)
+from .rozmowa import policz, rozpoznaj, z_modelu
 
 COMMANDS = {
     "priorytet": "Ustaw sugerowany kolor: /priorytet <id> <kolor>",
@@ -29,7 +32,7 @@ class OperatorChat:
         self.chat, self.client, self.agent = chat, client, agent
         self.draft = None
 
-    async def open(self, case):
+    async def open(self, case, *, auto_approve=True):
         await self.chat.say(detail_text(case))
         proposal = case["proposal"]
         if case["priority"] is None and proposal is None:
@@ -40,13 +43,18 @@ class OperatorChat:
         if not case["priority"] and proposal:
             await self.chat.say(f"**Propozycja** · {COLORS[proposal['priority']]} · "
                                 f"{services_text(proposal['services'])}\n\n{proposal['reason']}")
-            await self.approve()
+            if auto_approve:
+                await self.approve()
+            else:
+                await self.chat.say("Możesz zmienić propozycję zwykłym zdaniem (np. „dodaj policję”, „to żółte”) "
+                                    "albo napisać „zatwierdź”.")
 
     async def _suggest(self, case):
         tool = await self.chat.start_tool("🤖 Agent Operatora")
         try:
             proposal, elapsed = await self.agent.propose(case["text"])
             proposal = await self.client.request("propose", case_id=case["id"], **proposal)
+            # the board shows "where" from now on; the propose response does not carry the place
         except LLMError:
             await self.chat.finish_tool(
                 tool, "🤖 Agent Operatora", "Propozycja niedostępna.", ok=False,
@@ -108,15 +116,77 @@ class OperatorChat:
         else:
             await self.chat.say("Polecenia operatora: /kolejka, /zgloszenie, /priorytet, /sluzby, /zatwierdz.")
 
-    async def edit(self, text):
-        words = text.strip().casefold().rstrip(".").split()
-        if len(words) == 2 and words[0] == "dodaj":
-            draft = self._current()
-            draft.services = sorted({*draft.services, parse_service(words[1])})
-            await self.chat.say(f"Służby do zatwierdzenia · {services_text(draft.services)}. Użyj /zatwierdz.")
-        elif len(words) == 2 and words[0] == "to":
-            draft = self._current()
-            draft.priority = parse_priority(words[1])
-            await self.chat.say(f"Kolor do zatwierdzenia · {COLORS[draft.priority]}. Użyj /zatwierdz.")
+
+    # natural language -------------------------------------------------------------------------
+    async def converse(self, text):
+        """Plain sentences instead of slash commands. Rules first; the model only when they fail."""
+        intent = rozpoznaj(text, Role.OPER)
+        if intent.akcja == "nieznane":
+            try:
+                board = await self.client.request("board")
+                intent = z_modelu(await self.agent.intent(text, board_context(board)))
+            except LLMError:
+                pass
+        akcja = intent.akcja
+        if akcja == "kolejka":
+            await self.chat.say(queue_text(await self.client.request("queue")))
+        elif akcja == "tablica" or akcja == "statystyki":
+            service = intent.dodaj[0] if len(intent.dodaj) == 1 else None
+            await self.chat.say(board_text(await self.client.request("board"), service=service))
+        elif akcja == "otworz" and intent.zgloszenie:
+            await self._open_id(intent.zgloszenie)
+        elif akcja == "decyzja":
+            await self._decision(intent)
+        elif akcja == "zatwierdz":
+            if intent.zgloszenie and (not self.draft or self.draft.case_id != intent.zgloszenie):
+                await self._open_id(intent.zgloszenie, auto_approve=False)
+            await self.approve()
+        elif akcja == "pytanie":
+            await self._question(text)
+        elif akcja == "nowe":
+            await self.chat.say("To wszystko, co nowego od ostatniej wiadomości.")
         else:
-            await self.chat.say("Użyj /kolejka, a potem /zgloszenie <id>, żeby otworzyć sprawę.")
+            await self.chat.say(
+                "Nie rozumiem. Możesz pisać zwyczajnie, np.: „pokaż kolejkę”, „otwórz 3”, "
+                "„3 czerwony straż i pogotowie”, „dodaj policję”, „zatwierdź”, „kto gdzie jedzie”, "
+                "„co z pogotowiem?”.")
+
+    async def _open_id(self, case_id, *, auto_approve=True):
+        case = await self.client.request("detail", case_id=case_id)
+        self.chat.case_id = case_id
+        await self.open(case, auto_approve=auto_approve)
+
+    async def _decision(self, intent):
+        numbered = intent.zgloszenie is not None
+        if numbered and (not self.draft or self.draft.case_id != intent.zgloszenie):
+            await self._open_id(intent.zgloszenie, auto_approve=False)
+        draft = self._current()
+        if numbered and intent.dodaj:
+            # "2 żółty policja i karetka" is a full decision: the named services replace the proposal
+            draft.services = sorted(set(intent.dodaj) - set(intent.usun))
+        elif intent.dodaj or intent.usun:
+            draft.services = sorted((set(draft.services) | set(intent.dodaj)) - set(intent.usun))
+        if intent.priorytet:
+            draft.priority = intent.priorytet
+        color = COLORS.get(draft.priority, "kolor do wyboru")
+        if numbered or intent.zatwierdz:
+            await self.approve()  # a full decision ("3 czerwony straż") goes straight to the consent dialog
+        else:
+            await self.chat.say(f"Do zatwierdzenia #{draft.case_id} · {color} · {services_text(draft.services)}. "
+                                "Napisz „zatwierdź”, gdy gotowe.")
+
+    async def _question(self, text):
+        board = await self.client.request("board")
+        fakt = policz(text, board)
+        if fakt:  # numbers come from the database, never from the model
+            await self.chat.say(fakt)
+            return
+        tool = await self.chat.start_tool("🤖 Agent Operatora: sprawdzam tablicę sytuacji")
+        try:
+            answer = await self.agent.answer(text, board_context(board))
+        except LLMError:
+            await self.chat.finish_tool(tool, "🤖 Agent Operatora", "Model niedostępny.", ok=False)
+            await self.chat.say(board_text(board))
+            return
+        await self.chat.finish_tool(tool, "🤖 Agent Operatora · odpowiedź z bazy", answer)
+        await self.chat.say(answer or board_text(board))

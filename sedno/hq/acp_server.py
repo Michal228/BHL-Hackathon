@@ -19,12 +19,14 @@ from .acp_service import ServiceChat
 from .acp_session import Chat
 from .client import HeadquartersClient
 from .models import HQError, Role
-from .presentation import NAMES, event_text, queue_text
+from .presentation import NAMES, board_text, event_text, queue_text
+from .rozmowa import rozpoznaj
 from .settings import api_address, configure_codec
 
 LOG = logging.getLogger(__name__)
 COMMANDS = {
     "kolejka": "Pokaż kolejkę zgłoszeń",
+    "tablica": "Tablica sytuacji: kto gdzie jedzie, od kiedy, z jaką odpowiedzią",
     "zgloszenie": "Otwórz zgłoszenie: /zgloszenie <id>",
     "nowe": "Co nowego od ostatniego odczytu",
 }
@@ -107,6 +109,8 @@ class HeadquartersAgent:
                 await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
         elif command == "kolejka":
             await chat.say(queue_text(await self.client.request("queue")))
+        elif command == "tablica":
+            await chat.say(board_text(await self.client.request("board")))
         elif command == "zgloszenie" and rest:
             case_id = int(rest.removeprefix("#"))
             case = await self.client.request("detail", case_id=case_id)
@@ -117,9 +121,30 @@ class HeadquartersAgent:
         elif command:
             await controller.handle(command, rest)
         elif not text:
-            await chat.say("Użyj /kolejka, a potem /zgloszenie <id>, żeby otworzyć sprawę.")
+            await chat.say("Napisz np. „pokaż kolejkę” albo „otwórz 3”.")
         elif self.role == Role.OPER:
-            await controller.edit(text)
+            if rozpoznaj(text).akcja == "nowe":
+                if not summary:
+                    await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
+            else:
+                await controller.converse(text)
+        else:
+            await self._service_text(chat, controller, text, summary)
+
+    async def _service_text(self, chat, controller, text, summary):
+        """Services talk too: "pokaż kolejkę", "otwórz 2"; anything else is the reply to the open case."""
+        intent = rozpoznaj(text, self.role)
+        if intent.akcja == "kolejka":
+            await chat.say(queue_text(await self.client.request("queue")))
+        elif intent.akcja == "nowe":
+            if not summary:
+                await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
+        elif intent.akcja == "statystyki":
+            await controller.handle("statystyki", "")
+        elif intent.akcja == "otworz" and intent.zgloszenie:
+            case = await self.client.request("detail", case_id=intent.zgloszenie)
+            chat.case_id = intent.zgloszenie
+            await controller.open(case)
         else:
             await controller.reply(text)
 

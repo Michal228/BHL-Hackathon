@@ -94,7 +94,7 @@ class Headquarters:
         with self.db.transaction() as repo:
             return repo.events(since=since, service=None if role == Role.OPER else role)
 
-    def propose(self, role, case_id, priority, services, reason):
+    def propose(self, role, case_id, priority, services, reason, place=None):
         self._operator(role)
         if not isinstance(reason, str):
             raise HQError(400, "Propozycja wymaga uzasadnienia.")
@@ -103,6 +103,8 @@ class Headquarters:
             raise HQError(400, "Propozycja wymaga uzasadnienia.")
         with self.db.transaction(write=True) as repo:
             self._case(repo, role, case_id)
+            if isinstance(place, str) and place.strip():
+                repo.set_place(case_id, place.strip()[:120])
             repo.event(case_id, "proposal", **proposal)
             return repo.latest_proposal(case_id)
 
@@ -184,6 +186,41 @@ class Headquarters:
                 if (state["status"], state["attempts"]) != (row["status"], row["attempts"]):
                     with self.db.transaction(write=True) as repo:
                         self._record_delivery(repo, row, state["status"], row["delivery_id"], state["attempts"])
+
+    def board(self, role):
+        """Situation board: who goes where, since when, and what came back. One row per active case."""
+        self.refresh_deliveries()
+        now = self.clock()
+        with self.db.transaction() as repo:
+            rows = []
+            for case in repo.cases(None if role == Role.OPER else role):
+                services = repo.assignments(case["id"])
+                times = repo.assignment_times(case["id"])
+                replies = repo.replies(case_id=case["id"])
+                events = repo.events(case_id=case["id"])
+                decided = next((e.get("at") for e in events if e["kind"] == "decision"), None)
+                proposal = repo.latest_proposal(case["id"])
+                rows.append({
+                    "id": case["id"], "priority": case["priority"], "place": case.get("place"),
+                    "text": case["text"], "received_at": case["received_at"],
+                    "waiting_min": round((now - case["received_at"]) / 60, 1),
+                    "decision_after_min": round((decided - case["received_at"]) / 60, 1) if decided else None,
+                    "proposed": proposal["priority"] if proposal and not case["priority"] else None,
+                    "services": [{
+                        "service": service,
+                        "assigned_min_ago": round((now - times[service]) / 60, 1) if times.get(service) else None,
+                        "reply": next((r["status"] for r in reversed(replies) if r["service"] == service), None),
+                    } for service in services],
+                })
+        order = {None: -1, **{color: i for i, color in enumerate(Priority)}}
+        rows.sort(key=lambda r: (order[r["priority"]], r["received_at"], r["id"]))
+        return {
+            "cases": rows,
+            "waiting_for_decision": sum(r["priority"] is None for r in rows),
+            "by_priority": {str(color): sum(r["priority"] == color for r in rows) for color in Priority},
+            "by_service": {str(svc): sum(any(x["service"] == svc for x in r["services"]) for r in rows)
+                           for svc in (Role.PSP, Role.PRM, Role.POL)},
+        }
 
     def statistics(self, role):
         self.refresh_deliveries()

@@ -21,3 +21,37 @@ Baza jest domyślnie pod `var/hq/sedno.sqlite3`, a `SEDNO_VAR` pozwala uruchomi�
 ```text
 python -m pytest -q tests/test_hq.py tests/test_hq_acp.py
 ```
+
+## Dlaczego operator i służby to osobni agenci
+
+Tak zakłada architektura (§2.3, §2.4, §7). Każda rola to osobne okno w Air, ale wszystkie uruchamiają ten
+sam program `sedno.hq.acp_server` z inną zmienną `SEDNO_ROLA`:
+- **odpowiedzialność (N3):** priorytet i służby zatwierdza człowiek, czyli operator; agent tylko proponuje;
+- **osobne kolejki:** każda służba widzi wyłącznie zgłoszenia, do których ją przydzielono, i tylko na nie
+  odpowiada. Pilnuje tego centrala (`service._case`), a nie interfejs;
+- na demo widać, że zgłoszenie trafia do właściwych służb, a ich odpowiedzi wracają na węzeł.
+
+## Rozmowa zamiast poleceń
+
+Z każdą rolą można pisać zwykłymi zdaniami. Polecenia ze slashem zostają jako skróty.
+Najpierw działają szybkie reguły (`rozmowa.py`), a model tylko wtedy, gdy reguły nie zrozumieją zdania.
+
+| Operator pisze | Co się dzieje |
+|---|---|
+| „pokaż kolejkę” | kolejka: najpierw do decyzji, potem 🔴 🟡 🟢, w kolorze najdłużej czekające |
+| „otwórz 3” | zgłoszenie z propozycją Agenta Operatora i oknem zatwierdzenia |
+| „3 czerwony straż i pogotowie” | pełna decyzja jednym zdaniem: wymienione służby zastępują propozycję, potem okno zgody |
+| „dodaj policję”, „bez straży”, „to żółte” | edycja bieżącego szkicu; okno zgody dopiero po „zatwierdź” |
+| „kto gdzie jedzie”, „gdzie jedzie policja?” | tablica sytuacji (cała albo dla jednej służby) |
+| „ile czeka na decyzję?”, „ile ma straż?” | liczby prosto z bazy, nie z modelu |
+| „co z respiratorem na Oboźnej?” | odpowiedź Agenta Operatora oparta wyłącznie na tablicy, z dosłownym cytatem zgłoszenia |
+
+Służba pisze „pokaż kolejkę” albo „otwórz 2”, a każdy inny tekst jest odpowiedzią na otwarte zgłoszenie.
+
+## Kontekst w bazie
+
+Migracja dodaje do istniejących baz, bez utraty danych: czas każdego zdarzenia (`events.at`), miejsce
+zdarzenia wyciągane przez Agenta Operatora (`cases.place`) i czas przydziału służby
+(`assignments.assigned_at`). Na tej podstawie `/board` (polecenie `/tablica`) pokazuje dla każdego
+zgłoszenia: priorytet albo propozycję agenta, miejsce, czas oczekiwania, czas do decyzji oraz każdą
+przydzieloną służbę z czasem przydziału i stanem jej odpowiedzi.
