@@ -1,11 +1,10 @@
-"""SEDNO: operations room for the jury. One screen, the real pipeline, every step visible.
+"""SEDNO for the jury: the caller's phone, the agents at work, the operator. One screen, real pipeline.
 
 Run:  .venv/bin/streamlit run app/sala.py
 
-Left: help point (node) - the call, the agents at work, the packet. Middle: the ether - bytes and a
-LoRa race against plain UTF-8. Right: headquarters - one operator who talks in plain sentences,
-approves the agent's proposal and answers the node. Everything runs in this process through the same
-code as the JetBrains Air agents: Skracacz + Weryfikator, codec, link, HQ database, Operator agent.
+Left: the caller's phone (no GSM, LoRa only). Middle: the agents' timeline, the numbers and a LoRa race
+against plain text. Right: the single operator. Everything goes through the same code as the
+JetBrains Air agents: Skracacz + Weryfikator, codec, link, HQ database and the Operator agent.
 """
 from __future__ import annotations
 
@@ -30,136 +29,194 @@ from sedno.common.llm import LLMError  # noqa: E402
 from sedno.common.models import Sluzba, Typ, Wiadomosc  # noqa: E402
 from sedno.hq.db import Database  # noqa: E402
 from sedno.hq.models import Priority, Role  # noqa: E402
-from sedno.hq.presentation import COLORS, NAMES, board_context, board_text, queue_text  # noqa: E402
+from sedno.hq.presentation import board_context, board_text, queue_text  # noqa: E402
 from sedno.hq.rozmowa import policz, rozpoznaj  # noqa: E402
 from sedno.hq.service import Headquarters  # noqa: E402
 from sedno.link.api import MemoryLink  # noqa: E402
 from sedno.node.acp_server import wczytaj_model_ac  # noqa: E402
 
-st.set_page_config(page_title="SEDNO · sala operacyjna", page_icon=":material/emergency:", layout="wide")
+st.set_page_config(page_title="SEDNO · 112 bez zasięgu", page_icon=":material/sos:", layout="wide",
+                   initial_sidebar_state="collapsed")
 
-ETAPY = ["📞 Wezwanie", "🤖 Skracacz ‖ Fakty", "🔎 Porównanie", "📦 Kodek", "📡 Eter", "🏢 Centrala",
-         "🧑‍✈️ Operator", "🚒🚑🚓 Służby", "↩️ Odpowiedź"]
-IKONY = {Role.PSP: "🚒", Role.PRM: "🚑", Role.POL: "🚓"}
-KROKI = {"tlumacz": "🌐 Tłumacz", "skracacz": "✂️ Skracacz", "fakty": "📋 Weryfikator: fakty",
-         "porownanie": "🔎 Weryfikator: porównanie", "wybor": "✅ Wybór wariantu"}
+# The phone frame is the one custom style (the user asked for a phone look); everything else is theme.
+st.html("""<style>
+.st-key-telefon { max-width: 370px; margin: 0 auto; padding: 14px 14px 16px; border-radius: 44px;
+  background: #050506; border: 9px solid #26262b; box-shadow: 0 0 0 1px #3b3b42, 0 28px 70px rgba(0,0,0,.6); }
+.st-key-notch { width: 120px; height: 24px; margin: -6px auto 2px; border-radius: 0 0 16px 16px; background: #26262b; }
+</style>""")
 
+KOLOR = {Priority.RED: ":red-badge[:material/emergency: Czerwony]", Priority.YELLOW: ":orange-badge[Żółty]",
+         Priority.GREEN: ":green-badge[Zielony]"}
+KOLOR_TXT = {Priority.RED: "Czerwony", Priority.YELLOW: "Żółty", Priority.GREEN: "Zielony"}
+SLUZBA = {Role.PSP: ("Straż", ":material/fire_truck:"), Role.PRM: ("Pogotowie", ":material/ambulance:"),
+          Role.POL: ("Policja", ":material/local_police:")}
+KROKI = {"tlumacz": "Tłumacz", "skracacz": "Skracacz", "fakty": "Weryfikator · fakty",
+         "porownanie": "Weryfikator · porównanie", "wybor": "Wybór najkrótszego zgodnego"}
+IKONA_KROKU = {"skracacz": ":material/content_cut:", "fakty": ":material/checklist:",
+               "porownanie": ":material/compare_arrows:", "wybor": ":material/verified:", "tlumacz": ":material/translate:"}
 
-# --- shared world: link pair, HQ database, codec (one per server process) ----------------------
 
 @st.cache_resource
 def swiat():
     blad = wczytaj_model_ac()
     node, hq_link = MemoryLink.pair()
-    db_path = Path(tempfile.mkdtemp(prefix="sedno_sala_")) / "hq.sqlite3"
-    hq = Headquarters(Database(db_path), hq_link)
+    hq = Headquarters(Database(Path(tempfile.mkdtemp(prefix="sedno_")) / "hq.sqlite3"), hq_link)
     hq.start()
-    skrzynka: list[Wiadomosc] = []  # replies that reached the node
+    skrzynka: list[Wiadomosc] = []
     node.on_receive(lambda m: skrzynka.append(m) if m.typ == Typ.ODP else None)
-    return {"node": node, "hq": hq, "skrzynka": skrzynka, "nr": [0], "kodek_blad": blad}
+    return {"node": node, "hq": hq, "skrzynka": skrzynka, "nr": [0], "kodek": blad}
 
 
 S = swiat()
 HQ: Headquarters = S["hq"]
 ss = st.session_state
-ss.setdefault("etap", -1)
-ss.setdefault("wezel", [])          # node chat: dicts {kto, tekst, ...}
-ss.setdefault("eter", [])           # frames {kier, typ, bajty, utf8, s_sedno, s_utf8, tekst}
-ss.setdefault("operator", [])       # operator chat: {kto, tekst}
-ss.setdefault("szkic", None)        # operator's decision draft {case_id, priority, services, proposal_id, revision}
-ss.setdefault("oczekuje", None)     # node call waiting for address
-ss.setdefault("ostatni", None)      # last node result waiting for "Nadaj"
+for k, v in {"tel": [], "op": [], "kroki": [], "kroki_tytul": "", "wynik": None, "czeka_adres": None,
+             "do_wyslania": None, "wyscig": None, "szkic": None, "etap": "start",
+             "odebrane": len(S["skrzynka"])}.items():  # a new session sees only its own replies
+    ss.setdefault(k, v)
+
+SCENARIUSZE = {
+    ":material/directions_bus: Autobus w wodzie": "pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam "
+        "kobieta w ciąży i starsza pani na wózku kierowca uderzył się w głowę i krwawi ludzie nie mogą wyjść drzwi się zablokowały",
+    ":material/power_off: Respirator bez prądu": "proszę przyjechać na Oboźną 7 trzecie piętro nie ma prądu od rana "
+        "mój tata jest pod respiratorem domowym bateria wystarczy na jakieś 2 godziny nie mamy agregatu",
+    ":material/personal_injury: Bez adresu": "złamałem nogę",
+}
+# pipeline diagram: the active stage glows
+ETAPY = [("tel", "Telefon"), ("agenci", "Agenci"), ("weryf", "Weryfikacja"), ("kod", "Koder"),
+         ("lora", "LoRa"), ("op", "Operator"), ("sl", "Służby")]
+
+
+def diagram(aktywny: str, gotowe: set[str]) -> str:
+    nodes = "\n".join(f'    {k}["{n}"]' for k, n in ETAPY)
+    edges = "\n    tel --> agenci --> weryf --> kod --> lora --> op --> sl\n    sl -. odpowiedź .-> lora"
+    styles = "\n".join(
+        f"    style {k} fill:#e5484d,stroke:#ff8589,color:#fff,stroke-width:2px" if k == aktywny else
+        f"    style {k} fill:#14532d,stroke:#22c55e,color:#e7ffe9" if k in gotowe else
+        f"    style {k} fill:#1c1c20,stroke:#3a3a40,color:#a1a1aa" for k, _ in ETAPY)
+    return f"flowchart TD\n{nodes}{edges}\n{styles}"
+
+
+def pasek_etapow(aktywny: str, gotowe: set[str]) -> None:
+    with st.container(horizontal=True, gap="xsmall", vertical_alignment="center", wrap=False):
+        for k, n in ETAPY:
+            st.badge(n, color="red" if k == aktywny else "green" if k in gotowe else "gray",
+                     icon=":material/radio_button_checked:" if k == aktywny else
+                     ":material/check:" if k in gotowe else None)
+
+
+KOLEJNOSC = [k for k, _ in ETAPY]
+
+
+def etap(k: str) -> None:
+    ss.etap = k
 
 
 def sek(x: float) -> str:
     return f"{x:.1f}".replace(".", ",") + " s"
 
 
-def pasek_etapow() -> None:
-    cols = st.columns(len(ETAPY), gap="small")
-    for i, (col, nazwa) in enumerate(zip(cols, ETAPY)):
-        stan = "done" if i < ss.etap else "now" if i == ss.etap else "todo"
-        with col:
-            if stan == "now":
-                st.markdown(f":orange-background[**{nazwa}**]")
-            elif stan == "done":
-                st.markdown(f":green[{nazwa}]")
-            else:
-                st.markdown(f":gray[{nazwa}]")
+def sluzby_md(services) -> str:
+    return " ".join(f"{SLUZBA[Role(s)][1]} {SLUZBA[Role(s)][0]}" for s in services) or "brak przydziału"
 
 
-# --- node: run the real pipeline with live agent steps -------------------------------------------
+# --- agents (real pipeline, live timeline) ------------------------------------------------------
 
-def _w_watku(tekst: str, q: queue.Queue) -> None:
+def _praca(tekst: str, q: queue.Queue) -> None:
     t0 = time.perf_counter()
     try:
-        w = asyncio.run(skroc(tekst, on_event=lambda e: q.put(("ev", {**e, "t": time.perf_counter() - t0}))))
-        q.put(("wynik", w))
+        q.put(("wynik", asyncio.run(skroc(tekst, on_event=lambda e: q.put(("ev", {**e, "t": time.perf_counter() - t0}))))))
     except Exception as e:
         q.put(("blad", repr(e)))
 
 
-def agenci_na_zywo(tekst: str, kontener) -> tuple[WynikSkrotu | None, dict]:
+def opis(ev: dict) -> str:
+    k = ev["krok"]
+    if k == "skracacz":
+        return "\n".join(f"- **{n}** · {len(t.split())} sł. · {t}" for n, t in ev.get("warianty", {}).items())
+    if k == "fakty":
+        out = "\n".join(f"- {f}" for f in ev.get("fakty", []))
+        if ev.get("prywatne"):
+            out += "\n\n:gray[Szum do usunięcia: " + "; ".join(ev["prywatne"]) + "]"
+        return out
+    if k == "porownanie":
+        return "\n".join(f"- **{n}** " + (":green[✓ wszystkie fakty]" if v["przechodzi"] else ":red[✗] " + "; ".join(v["problemy"]))
+                         for n, v in ev.get("werdykty", {}).items())
+    if k == "wybor":
+        return f"Wysyłamy wariant **{ev.get('wariant')}**"
+    return ""
+
+
+def tytul(ev: dict, start: float | None = None) -> str:
+    k = ev["krok"]
+    r = ev.get("runda", 1)
+    t = f"{IKONA_KROKU.get(k, '')} {KROKI.get(k, k)}" + (f" · runda {r}" if r > 1 else "")
+    if k == "porownanie" and ev.get("werdykty"):
+        t += " · " + " ".join(("✓" if v["przechodzi"] else "✗") + n for n, v in ev["werdykty"].items())
+    if start is not None:
+        t += f"  ·  {sek(start)} → {sek(ev['t'])}"
+    return t
+
+
+def agenci(tekst: str, miejsce, naglowek: str) -> tuple[WynikSkrotu | None, dict]:
     q: queue.Queue = queue.Queue()
-    threading.Thread(target=_w_watku, args=(tekst, q), daemon=True).start()
-    otwarte, starty, info = {}, {}, {}
-    with kontener.status(":shimmer[Agenci pracują…]", type="compact", expanded=True) as box:
+    threading.Thread(target=_praca, args=(tekst, q), daemon=True).start()
+    otwarte, starty, info, zdarzenia = {}, {}, {}, []
+    with miejsce.status(f":shimmer[{naglowek}]", type="compact", expanded=True) as box:
         while True:
             kind, ev = q.get()
             if kind == "ev":
                 key = (ev["krok"], ev.get("runda", 1))
-                nazwa = KROKI.get(ev["krok"], ev["krok"]) + (f" · runda {key[1]}" if key[1] > 1 else "")
-                if ev["krok"] in ("skracacz", "fakty"):
-                    ss.etap = 1
-                elif ev["krok"] in ("porownanie", "wybor"):
-                    ss.etap = 2
                 if ev.get("faza") == "start":
                     starty[key] = ev["t"]
-                    otwarte[key] = box.status(f":shimmer[{nazwa}]", type="step", state="running")
+                    otwarte[key] = box.status(f":shimmer[{tytul(ev)}]", type="step", state="running")
                     continue
+                ev["t_start"] = starty.get(key, ev["t"])
+                zdarzenia.append(ev)
                 if ev["krok"] == "fakty":
                     info = ev
-                krok = otwarte.pop(key, None) or box.status(nazwa, type="step")
-                okno = f"{sek(starty.get(key, ev['t']))} → {sek(ev['t'])}"
-                if ev["krok"] == "skracacz":
-                    krok.markdown("\n".join(f"- **{n}** ({len(t.split())} sł.): {t}" for n, t in ev.get("warianty", {}).items()))
-                elif ev["krok"] == "fakty":
-                    krok.markdown("\n".join(f"- {f}" for f in ev.get("fakty", []))
-                                  + ("\n\n_Szum usunięty:_ " + "; ".join(ev["prywatne"]) if ev.get("prywatne") else ""))
-                elif ev["krok"] == "porownanie":
-                    krok.markdown("\n".join(f"- **{n}** {'✓' if v['przechodzi'] else '✗ ' + '; '.join(v['problemy'])}"
-                                            for n, v in ev.get("werdykty", {}).items()))
-                elif ev["krok"] == "wybor":
-                    krok.markdown(f"Wysyłamy: **{ev.get('wariant')}**")
-                krok.update(label=f"{nazwa} · {okno}", state="error" if ev.get("faza") == "blad" else "complete")
+                krok = otwarte.pop(key, None) or box.status("", type="step")
+                krok.markdown(opis(ev))
+                krok.update(label=tytul(ev, ev["t_start"]), state="error" if ev.get("faza") == "blad" else "complete")
             elif kind == "wynik":
-                box.update(label=f"Agenci skończyli w {sek(ev.czasy.get('razem', 0))}", state="complete", expanded=False)
+                box.update(label=f"{naglowek} · gotowe w {sek(ev.czasy.get('razem', 0))}", state="complete", expanded=False)
+                ss.kroki, ss.kroki_tytul = zdarzenia, f"{naglowek} · gotowe w {sek(ev.czasy.get('razem', 0))}"
                 return ev, info
             else:
                 box.update(label="Błąd", state="error")
-                st.error(ev)
                 return None, {}
 
 
+def kroki_z_pamieci(miejsce) -> None:
+    if not ss.kroki:
+        return
+    with miejsce.status(ss.kroki_tytul, type="compact", state="complete", expanded=True):
+        for ev in ss.kroki:
+            with st.status(tytul(ev, ev["t_start"]), type="step", state="error" if ev.get("faza") == "blad" else "complete"):
+                st.markdown(opis(ev))
+
+
+# --- caller -> ether -> HQ ----------------------------------------------------------------------
+
+def ramka(typ: str, w: WynikSkrotu, pakiet: bytes) -> dict:
+    s = stats.staty(w, pakiet)
+    return {"typ": typ, "bajty": pakiet, "s": s, "tekst": w.skrot, "nowy": True}
+
+
 def nadaj(w: WynikSkrotu) -> None:
-    """Node -> ether -> HQ, with a LoRa race against plain UTF-8."""
     S["nr"][0] = (S["nr"][0] + 1) % 256
     m = Wiadomosc(Typ.ZGL, 1, S["nr"][0], w.skrot, oryginal=w.wariant == "oryginal")
     pakiet = codec.encode(m)
-    s = stats.staty(w, pakiet)
-    ss.eter.append({"kier": "węzeł → centrala", "typ": "ZGL", "bajty": pakiet, "utf8": s["oryginal"]["bajty_utf8"],
-                    "s_sedno": s["lora"]["s_sedno"], "s_utf8": s["lora"]["s_utf8"], "tekst": w.skrot, "nowy": True})
+    ss.wyscig = ramka("Zgłoszenie", w, pakiet)
+    etap("op")
+    przed = {c["id"] for c in HQ.queue(Role.OPER)}
     S["node"].submit(m)
-    ss.wezel.append({"kto": "system", "tekst": f"📡 Nadano zgłoszenie (nr {m.nr}): {len(pakiet)} B zamiast "
-                                              f"{s['oryginal']['bajty_utf8']} B UTF-8."})
-    ss.etap = 5
-    ss.ostatni = None
-
-
-# --- operator: plain sentences, the agent's proposal, approval, replies --------------------------
-
-def op_say(tekst: str, kto: str = "operator_agent") -> None:
-    ss.operator.append({"kto": kto, "tekst": tekst})
+    ss.tel.append({"rola": "sedno", "tekst": f":material/cell_tower: Wysłane przez LoRa · {len(pakiet)} B. "
+                                           "Centrala ma Twoje zgłoszenie."})
+    ss.do_wyslania = None
+    nowe = [c["id"] for c in HQ.queue(Role.OPER) if c["id"] not in przed]
+    if nowe:
+        otworz(nowe[0])  # the operator agent reacts at once
 
 
 def otworz(case_id: int) -> None:
@@ -169,69 +226,65 @@ def otworz(case_id: int) -> None:
         try:
             p, dt = asyncio.run(OperatorAgent().propose(case["text"]))
             proposal = HQ.propose(Role.OPER, case_id, **p)
-            op_say(f"🤖 **Agent Operatora** ({sek(dt)}) proponuje dla #{case_id}: {COLORS[proposal['priority']]} · "
-                   + ", ".join(f"{IKONY[s]} {NAMES[s]}" for s in proposal["services"])
-                   + (f" · miejsce: {p['place']}" if p.get("place") else "") + f"\n\n_{proposal['reason']}_")
+            ss.op.append({"rola": "agent", "tekst": f"**#{case_id}** · proponuję {KOLOR[proposal['priority']]} · "
+                                                    f"{sluzby_md(proposal['services'])}"
+                                                    + (f" · {p['place']}" if p.get("place") else "")
+                                                    + f"\n\n:gray[{proposal['reason']}]"})
         except LLMError:
-            op_say("Agent niedostępny. Wybierz kolor i służby ręcznie.")
+            ss.op.append({"rola": "agent", "tekst": "Model niedostępny, wybierz kolor i służby ręcznie."})
     src = case if case["priority"] else (proposal or case)
-    ss.szkic = {"case_id": case_id, "priority": src.get("priority"), "services": list(src.get("services") or []),
+    ss.szkic = {"id": case_id, "priority": src.get("priority"), "services": list(src.get("services") or []),
                 "proposal_id": proposal["id"] if proposal and not case["priority"] else None,
-                "revision": case["revision"]}
-    ss.etap = max(ss.etap, 6)
+                "revision": case["revision"], "ok": bool(case["priority"])}
 
 
 def zatwierdz() -> None:
     d = ss.szkic
     if not d or not d["priority"] or not d["services"]:
-        op_say("Wybierz kolor i co najmniej jedną służbę.")
+        ss.op.append({"rola": "agent", "tekst": "Wybierz kolor i co najmniej jedną służbę."})
         return
-    HQ.decide(Role.OPER, d["case_id"], d["priority"], d["services"], d["revision"], d["proposal_id"])
-    op_say(f"✅ Zatwierdzono #{d['case_id']} · {COLORS[d['priority']]} · "
-           + ", ".join(f"{IKONY[s]} {NAMES[s]}" for s in d["services"]), kto="system")
-    ss.szkic = {**d, "revision": d["revision"] + 1, "proposal_id": None, "zatwierdzone": True}
-    ss.etap = 7
+    HQ.decide(Role.OPER, d["id"], d["priority"], d["services"], d["revision"], d["proposal_id"])
+    ss.op.append({"rola": "system", "tekst": f"Zatwierdzono **#{d['id']}** · {KOLOR[d['priority']]} · {sluzby_md(d['services'])}"})
+    ss.szkic = {**d, "revision": d["revision"] + 1, "proposal_id": None, "ok": True}
+    etap("sl")
+    st.toast(f"#{d['id']} · służby zadysponowane", icon=":material/check_circle:")
 
 
-def odpowiedz(tekst: str, sluzba: Role | None, kontener) -> None:
+def odpowiedz(tekst: str, sluzba, miejsce) -> None:
     d = ss.szkic
-    if not d:
-        op_say("Najpierw otwórz zgłoszenie.")
+    case = HQ.detail(Role.OPER, d["id"]) if d else None
+    if not case or not case["services"]:
+        ss.op.append({"rola": "agent", "tekst": "Najpierw zatwierdź służby dla zgłoszenia."})
         return
-    case = HQ.detail(Role.OPER, d["case_id"])
-    if not case["services"]:
-        op_say("Najpierw zatwierdź służby.")
-        return
-    sluzba = sluzba if sluzba in case["services"] else case["services"][0]
-    w, _ = agenci_na_zywo(tekst, kontener)
+    sluzba = sluzba if sluzba in case["services"] else Role(case["services"][0])
+    w, _ = agenci(tekst, miejsce, f"Odpowiedź · {SLUZBA[sluzba][0]}")
     if not w:
         return
     if w.wariant != "oryginal" and slowa(w.skrot) > 62:
         w = replace(w, skrot=w.oryginal, wariant="oryginal")
-    m = Wiadomosc(Typ.ODP, case["wezel"], case["nr"], w.skrot, Sluzba[sluzba], w.wariant == "oryginal")
+    m = Wiadomosc(Typ.ODP, case["wezel"], case["nr"], w.skrot, Sluzba[sluzba.value], w.wariant == "oryginal")
     pakiet = codec.encode(m)
-    s = stats.staty(w, pakiet)
-    HQ.send_reply(Role.OPER, d["case_id"], uuid.uuid4().hex, w.skrot, w.wariant == "oryginal", s, service=sluzba)
-    ss.eter.append({"kier": "centrala → węzeł", "typ": "ODP", "bajty": pakiet, "utf8": s["oryginal"]["bajty_utf8"],
-                    "s_sedno": s["lora"]["s_sedno"], "s_utf8": s["lora"]["s_utf8"], "tekst": w.skrot, "nowy": True})
-    op_say(f"↩️ Odpowiedź jako {IKONY[sluzba]} {NAMES[sluzba]}: „{w.skrot}” ({len(pakiet)} B)", kto="system")
-    ss.etap = 8
+    fr = ramka("Odpowiedź", w, pakiet)
+    HQ.send_reply(Role.OPER, d["id"], uuid.uuid4().hex, w.skrot, w.wariant == "oryginal", fr["s"], service=sluzba)
+    ss.wyscig = fr
+    etap("lora")
+    ss.op.append({"rola": "system", "tekst": f"Odpowiedź jako {SLUZBA[sluzba][1]} {SLUZBA[sluzba][0]} · {len(pakiet)} B"})
 
 
-def rozmowa_operatora(tekst: str, kontener) -> None:
-    ss.operator.append({"kto": "ty", "tekst": tekst})
+def operator_pisze(tekst: str, miejsce) -> None:
+    ss.op.append({"rola": "ty", "tekst": tekst})
     i = rozpoznaj(tekst, Role.OPER)
     if i.akcja == "kolejka":
-        op_say(queue_text(HQ.queue(Role.OPER)))
+        ss.op.append({"rola": "agent", "tekst": queue_text(HQ.queue(Role.OPER))})
     elif i.akcja in ("tablica", "statystyki"):
-        op_say(board_text(HQ.board(Role.OPER), service=i.dodaj[0] if len(i.dodaj) == 1 else None))
+        ss.op.append({"rola": "agent", "tekst": board_text(HQ.board(Role.OPER), service=i.dodaj[0] if len(i.dodaj) == 1 else None)})
     elif i.akcja == "otworz" and i.zgloszenie:
         otworz(i.zgloszenie)
-    elif i.akcja == "decyzja":
-        if i.zgloszenie and (not ss.szkic or ss.szkic["case_id"] != i.zgloszenie):
+    elif i.akcja in ("decyzja", "zatwierdz"):
+        if i.zgloszenie and (not ss.szkic or ss.szkic["id"] != i.zgloszenie):
             otworz(i.zgloszenie)
         if not ss.szkic:
-            op_say("Najpierw otwórz zgłoszenie.")
+            ss.op.append({"rola": "agent", "tekst": "Nie ma otwartego zgłoszenia."})
             return
         d = ss.szkic
         if i.zgloszenie and i.dodaj:
@@ -240,181 +293,176 @@ def rozmowa_operatora(tekst: str, kontener) -> None:
             d["services"] = sorted((set(d["services"]) | set(i.dodaj)) - set(i.usun))
         if i.priorytet:
             d["priority"] = i.priorytet
-        if i.zgloszenie or i.zatwierdz:
+        if i.akcja == "zatwierdz" or i.zgloszenie or i.zatwierdz:
             zatwierdz()
-        else:
-            op_say(f"Szkic #{d['case_id']}: {COLORS.get(d['priority'], 'kolor?')} · "
-                   + ", ".join(NAMES[s] for s in d["services"]) + ". Napisz „zatwierdź”.")
-    elif i.akcja == "zatwierdz":
-        if i.zgloszenie:
-            otworz(i.zgloszenie)
-        zatwierdz()
     elif i.akcja == "odpowiedz":
-        odpowiedz(i.tresc, i.dodaj[0] if len(i.dodaj) == 1 else None, kontener)
+        odpowiedz(i.tresc, i.dodaj[0] if len(i.dodaj) == 1 else None, miejsce)
     elif i.akcja == "pytanie":
         board = HQ.board(Role.OPER)
         fakt = policz(tekst, board)
-        if fakt:
-            op_say(fakt)
-        else:
-            try:
-                op_say("🤖 " + asyncio.run(OperatorAgent().answer(tekst, board_context(board))))
-            except LLMError:
-                op_say(board_text(board))
+        try:
+            ss.op.append({"rola": "agent", "tekst": fakt or asyncio.run(OperatorAgent().answer(tekst, board_context(board)))})
+        except LLMError:
+            ss.op.append({"rola": "agent", "tekst": board_text(board)})
     else:
-        op_say("Pisz zwyczajnie: „pokaż kolejkę”, „otwórz 1”, „1 czerwony straż i pogotowie”, "
-               "„kto gdzie jedzie”, „odpowiedz jako pogotowie: karetka za 10 minut”.")
+        ss.op.append({"rola": "agent", "tekst": "Spróbuj: „kto gdzie jedzie”, „1 czerwony straż i pogotowie”, "
+                                                "„odpowiedz jako pogotowie: karetka za 10 minut”."})
 
 
 # --- page ----------------------------------------------------------------------------------------
 
-st.title("SEDNO · sala operacyjna")
-st.caption("Blackout. Brak sieci komórkowej. Punkt pomocy nadaje wezwanie przez LoRa do centrali. "
-           "Wszystko lokalnie: model językowy, kodek, łącze i baza centrali działają na tym laptopie.")
-with st.sidebar:
-    st.header("Sterowanie")
-    if S["kodek_blad"]:
-        st.warning(f"Kodek: {S['kodek_blad']}", icon=":material/warning:")
+st.title("SEDNO", anchor=False)
+st.caption("Blackout, brak zasięgu GSM. Telefon wysyła wezwanie przez LoRa: agenci skracają je do sedna, "
+           "sprawdzają, że nic nie zginęło, a koder ściska do kilkudziesięciu bajtów. Wszystko lokalnie.")
+
+c_tel, c_flow, c_op = st.columns([1.0, 1.35, 1.15], gap="large")
+
+# incoming replies -> phone
+for m in S["skrzynka"][ss.odebrane:]:
+    nazwa, ikona = SLUZBA[Role(m.sluzba.name)]
+    ss.tel.append({"rola": "sluzba", "tekst": f"{ikona} **{nazwa}** · {m.tekst}"})
+ss.odebrane = len(S["skrzynka"])
+
+# LEFT: the caller's phone
+with c_tel:
+    with st.container(key="telefon"):
+        st.container(key="notch")
+        with st.container(horizontal=True):
+            st.caption("21:47")
+            st.space("stretch")
+            st.caption(":material/signal_cellular_off: brak GSM · :material/settings_input_antenna: LoRa")
+        st.markdown("**:material/sos: SOS · SEDNO**", text_alignment="center")
+        with st.container(height=470, border=False):
+            if not ss.tel:
+                st.caption("Napisz, co się stało i gdzie jesteś. Wiadomość dotrze do centrali bez internetu.",
+                           text_alignment="center")
+                wybor = st.pills("Przykład", list(SCENARIUSZE), key="scen", label_visibility="collapsed")
+                if wybor:
+                    ss.scenariusz = SCENARIUSZE[wybor]
+            for msg in ss.tel:
+                avatar = {"ty": ":material/person:", "sedno": ":material/sos:", "sluzba": ":material/local_hospital:"}[msg["rola"]]
+                with st.chat_message("user" if msg["rola"] == "ty" else "assistant", avatar=avatar):
+                    st.markdown(msg["tekst"])
+            if ss.do_wyslania:
+                w = ss.do_wyslania
+                if st.button(f"Wyślij do centrali · {len(codec.encode(Wiadomosc(Typ.ZGL, 1, 0, w.skrot)))} B",
+                             icon=":material/send:", type="primary", width="stretch", key="wyslij"):
+                    nadaj(w)
+                    st.rerun()
+        wpis = st.chat_input("Gdzie jesteś? Podaj adres…" if ss.czeka_adres else "Opisz, co się stało…", key="tel_in")
+
+# MIDDLE: the agents and the ether
+with c_flow:
+    st.subheader("Agenci w pracy", anchor=False)
+    poz = KOLEJNOSC.index(ss.etap) if ss.etap in KOLEJNOSC else -1
+    gotowe = set(KOLEJNOSC[:poz]) if poz > 0 else set()
+    if ss.etap == "start" and not wpis and not ss.get("scenariusz"):
+        st.mermaid_chart(diagram("", set()),
+                         alt="Przepływ wezwania: telefon, agenci, koder, LoRa, operator, służby i odpowiedź")
     else:
-        st.success("Kodek arytmetyczny gotowy", icon=":material/check_circle:")
-    tempo = st.slider("Tempo animacji eteru", 0.2, 1.0, 0.5, help="1 = czas rzeczywisty LoRa")
-    if st.button("Nowa sesja (czysta baza)", icon=":material/restart_alt:", width="stretch"):
-        st.cache_resource.clear()
-        ss.clear()
-        st.rerun()
-
-pasek_etapow()
-st.divider()
-lewa, srodek, prawa = st.columns([1.15, 0.85, 1.25], gap="large")
-
-# LEFT: help point
-with lewa:
-    st.subheader("📟 Punkt pomocy")
-    for odp in S["skrzynka"][len([x for x in ss.wezel if x["kto"] == "sluzba"]):]:
-        ss.wezel.append({"kto": "sluzba", "tekst": f"{IKONY.get(Role(odp.sluzba.name), '')} "
-                                                   f"**{NAMES[Role(odp.sluzba.name)]}:** {odp.tekst}"})
-    with st.container(height=260, border=True):
-        for msg in ss.wezel:
-            ikona = {"ty": ":material/person:", "system": ":material/cell_tower:", "sluzba": ":material/local_hospital:"}[msg["kto"]]
-            with st.chat_message(msg["kto"], avatar=ikona):
-                st.markdown(msg["tekst"])
-    agenci_box = st.container()
-    with st.form("wezwanie", clear_on_submit=True, border=False):
-        etykieta = "Odpowiedź zgłaszającego (adres)" if ss.oczekuje else "Treść wezwania"
-        tekst = st.text_area(etykieta, height=80, placeholder="np. pomocy na Tamce 12 autobus wjechał do wody…",
-                             key="tekst_wezwania")
-        wyslij = st.form_submit_button("Uzupełnij i przelicz" if ss.oczekuje else "Wyślij do agentów",
-                                       icon=":material/smart_toy:", type="primary", width="stretch")
-    if wyslij and tekst.strip():
-        if ss.oczekuje:
-            tekst_pelny = uzupelnij(ss.oczekuje, {"adres": tekst})
-            ss.oczekuje = None
-        else:
-            tekst_pelny = tekst
-        ss.wezel.append({"kto": "ty", "tekst": tekst_pelny})
-        ss.etap = 0
-        w, info = agenci_na_zywo(tekst_pelny, agenci_box)
+        pasek_etapow(ss.etap, gotowe)
+    na_zywo = st.container()
+    if not wpis and ss.get("scenariusz"):
+        wpis = ss.pop("scenariusz")
+    if wpis:
+        etap("agenci")
+        tekst = uzupelnij(ss.czeka_adres, {"adres": wpis}) if ss.czeka_adres else wpis
+        ss.czeka_adres = None
+        ss.tel.append({"rola": "ty", "tekst": wpis})
+        w, info = agenci(tekst, na_zywo, "Skracacz ‖ Weryfikator")
         if w:
-            ss.etap = 3
+            ss.wynik = w
             if info.get("brakuje"):
-                ss.oczekuje = tekst_pelny
-                ss.wezel.append({"kto": "system", "tekst": "⛔ **Nie można nadać: brakuje adresu.** Zapytaj zgłaszającego, "
-                                                         "gdzie jest, i wpisz odpowiedź poniżej."})
+                ss.czeka_adres = tekst
+                etap("tel")
+                ss.tel.append({"rola": "sedno", "tekst": "Nie wiem, gdzie jesteś. **Podaj adres** albo charakterystyczne miejsce, "
+                                                        "bez tego nie mogę wezwać pomocy."})
             else:
-                ss.ostatni = {"w": w, "dopytaj": info.get("dopytaj") or []}
+                etap("kod")
+                ss.do_wyslania = w
+                ss.tel.append({"rola": "sedno", "tekst": f"Wyślę służbom: **{w.skrot}**"})
         st.rerun()
-    if ss.ostatni:
-        w = ss.ostatni["w"]
-        pakiet = codec.encode(Wiadomosc(Typ.ZGL, 1, 0, w.skrot, oryginal=w.wariant == "oryginal"))
-        s = stats.staty(w, pakiet)
-        with st.container(border=True):
-            st.markdown(f"**Skrót:** {w.skrot}")
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Słowa", f"{s['oryginal']['slowa']} → {s['skrot']['slowa']}", f"{s['skrot']['redukcja_slow_pct']}%",
-                      delta_color="inverse")
-            c2.metric("Bajty", f"{s['oryginal']['bajty_utf8']} → {s['pakiet']['bajty']}",
-                      f"{s['pakiet']['redukcja_vs_utf8_pct']}%", delta_color="inverse")
-            c3.metric("Fakty", f"{s['zgodnosc']['zachowane']}/{s['zgodnosc']['fakty']}")
-            if ss.ostatni["dopytaj"]:
-                st.caption("Warto dopytać: " + " ".join(ss.ostatni["dopytaj"]))
-            if st.button("📡 Nadaj przez LoRa", type="primary", width="stretch", key="nadaj"):
-                nadaj(w)
-                st.rerun()
+    kroki_z_pamieci(na_zywo)
 
-# MIDDLE: ether
-with srodek:
-    st.subheader("📡 Eter (LoRa SF12)")
-    if not ss.eter:
-        st.info("Tu przelecą pakiety. Każdy bajt kosztuje czas nadawania.", icon=":material/settings_input_antenna:")
-    for ramka in reversed(ss.eter[-4:]):
-        with st.container(border=True):
-            st.markdown(f"**{ramka['typ']}** · {ramka['kier']} · **{len(ramka['bajty'])} B** (UTF-8: {ramka['utf8']} B)")
-            st.code(" ".join(f"{b:02x}" for b in ramka["bajty"][:40]) + (" …" if len(ramka["bajty"]) > 40 else ""),
-                    language=None)
-            p1, p2 = st.empty(), st.empty()
-            total = max(ramka["s_utf8"], 0.1)
-            if ramka.pop("nowy", False):  # race animation once, scaled by the slider
-                steps = 30
-                for k in range(steps + 1):
-                    t = total * k / steps
-                    p1.progress(min(1.0, t / max(ramka["s_sedno"], 0.01)),
-                                text=f"SEDNO · {sek(min(t, ramka['s_sedno']))} / {sek(ramka['s_sedno'])}")
-                    p2.progress(min(1.0, t / total), text=f"Zwykły tekst UTF-8 · {sek(t)} / {sek(ramka['s_utf8'])}")
-                    time.sleep(total * tempo / steps)
-            p1.progress(1.0, text=f"SEDNO · {sek(ramka['s_sedno'])} ✓")
-            p2.progress(1.0, text=f"Zwykły tekst UTF-8 · {sek(ramka['s_utf8'])}")
-            st.caption(f"„{ramka['tekst']}”")
-    if ss.eter:
-        tot_s = sum(r["s_sedno"] for r in ss.eter)
-        tot_u = sum(r["s_utf8"] for r in ss.eter)
-        st.metric("Czas w eterze łącznie", sek(tot_s), f"zamiast {sek(tot_u)}", delta_color="off")
+    fr = ss.wyscig
+    if fr:
+        s = fr["s"]
+        with st.container(horizontal=True):
+            st.metric("Słowa", f"{s['oryginal']['slowa']} → {s['skrot']['slowa']}", f"{s['skrot']['redukcja_slow_pct']}%",
+                      delta_color="inverse", border=True)
+            st.metric("Bajty", f"{s['oryginal']['bajty_utf8']} → {s['pakiet']['bajty']}",
+                      f"{s['pakiet']['redukcja_vs_utf8_pct']}%", delta_color="inverse", border=True)
+            st.metric("LoRa SF12", sek(s["lora"]["s_sedno"]), f"zamiast {sek(s['lora']['s_utf8'])}", delta_color="off",
+                      border=True)
+        st.markdown(f"**{fr['typ']} w eterze** · :gray[{len(fr['bajty'])} B · {s['lora']['ramki_sedno']} ramka LoRa]")
+        p1, p2 = st.empty(), st.empty()
+        a, b = max(s["lora"]["s_sedno"], 0.01), max(s["lora"]["s_utf8"], 0.01)
+        if fr.pop("nowy", False):
+            for k in range(41):
+                t = b * k / 40
+                p1.progress(min(1.0, t / a), text=f"SEDNO · {sek(min(t, a))}" + (" · dostarczone" if t >= a else ""))
+                p2.progress(min(1.0, t / b), text=f"Zwykły SMS · {sek(t)}")
+                time.sleep(b * 0.5 / 40)
+        p1.progress(1.0, text=f"SEDNO · {sek(a)} · dostarczone")
+        p2.progress(1.0, text=f"Zwykły SMS · {sek(b)}")
+        with st.expander("Pakiet na żywo", icon=":material/data_object:"):
+            st.code(" ".join(f"{x:02x}" for x in fr["bajty"]), language=None, wrap_lines=True)
+            st.caption(f"„{fr['tekst']}”")
+    elif not ss.kroki:
+        st.caption("Wybierz przykład w telefonie albo opisz własne zdarzenie. Agenci rozłożą je na fakty, "
+                   "skrócą i sprawdzą nawzajem, a koder ściśnie do bajtów.")
 
-# RIGHT: headquarters, one operator
-with prawa:
-    st.subheader("🏢 Centrala · Operator")
+# RIGHT: the single operator
+with c_op:
+    st.subheader("Centrala", anchor=False)
     board = HQ.board(Role.OPER)
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Do decyzji", board["waiting_for_decision"])
-    k2.metric("🚒 Straż", board["by_service"].get("PSP", 0))
-    k3.metric("🚑 Pogotowie", board["by_service"].get("PRM", 0))
-    k4.metric("🚓 Policja", board["by_service"].get("POL", 0))
+    with st.container(horizontal=True):
+        st.metric("Do decyzji", board["waiting_for_decision"], border=True)
+        for r in (Role.PSP, Role.PRM, Role.POL):
+            st.metric(f"{SLUZBA[r][1]} {SLUZBA[r][0]}", board["by_service"].get(r.value, 0), border=True)
 
-    with st.container(height=230, border=True):
-        if not board["cases"]:
-            st.caption("Kolejka pusta. Nadaj wezwanie z punktu pomocy.")
-        for c in board["cases"]:
-            kolor = COLORS.get(c["priority"], "⚪ Do decyzji")
-            sluzby = " ".join(IKONY[x["service"]] for x in c["services"]) or "—"
-            cols = st.columns([3, 1], vertical_alignment="center")
-            cols[0].markdown(f"**#{c['id']}** {kolor} · {c.get('place') or c['text'][:40]} · {sluzby}")
-            if cols[1].button("Otwórz", key=f"otworz_{c['id']}", width="stretch"):
+    if not board["cases"]:
+        st.caption("Kolejka pusta. Pierwsze zgłoszenie pojawi się tu z propozycją Agenta Operatora.")
+    for c in board["cases"][:4]:
+        with st.container(border=True, horizontal=True, vertical_alignment="center"):
+            kolor = KOLOR.get(c["priority"], ":gray-badge[Do decyzji]")
+            st.markdown(f"**#{c['id']}** {kolor}  \n{c.get('place') or c['text'][:42]}  \n:gray[{sluzby_md([x['service'] for x in c['services']])}]")
+            if st.button("", icon=":material/open_in_new:", key=f"otw_{c['id']}", type="tertiary", help="Otwórz"):
                 otworz(c["id"])
                 st.rerun()
 
     d = ss.szkic
-    if d:
+    if d and not d.get("ok"):
         with st.container(border=True):
-            st.markdown(f"**Decyzja dla #{d['case_id']}**" + (" · ✅ zatwierdzona" if d.get("zatwierdzone") else ""))
-            kolor = st.segmented_control("Priorytet", list(Priority), format_func=lambda p: COLORS[p],
-                                         default=d["priority"], key=f"kolor_{d['case_id']}_{d['revision']}")
-            sluzby = st.pills("Służby", [Role.PSP, Role.PRM, Role.POL], selection_mode="multi",
-                              format_func=lambda r: f"{IKONY[r]} {NAMES[r]}", default=d["services"],
-                              key=f"sluzby_{d['case_id']}_{d['revision']}")
-            d["priority"], d["services"] = kolor, sorted(sluzby)
-            if st.button("Zatwierdź przydział", type="primary", width="stretch", icon=":material/check:",
-                         key=f"zatw_{d['case_id']}_{d['revision']}"):
+            st.markdown(f"**Decyzja · #{d['id']}**")
+            d["priority"] = st.segmented_control("Priorytet", list(Priority), format_func=lambda p: KOLOR_TXT[p],
+                                                 default=d["priority"], key=f"pri_{d['id']}_{d['revision']}",
+                                                 label_visibility="collapsed")
+            d["services"] = sorted(st.pills("Służby", [Role.PSP, Role.PRM, Role.POL], selection_mode="multi",
+                                            format_func=lambda r: f"{SLUZBA[Role(r)][1]} {SLUZBA[Role(r)][0]}",
+                                            default=d["services"], key=f"sl_{d['id']}_{d['revision']}",
+                                            label_visibility="collapsed"))
+            if st.button("Zadysponuj", type="primary", icon=":material/check:", width="stretch",
+                         key=f"ok_{d['id']}_{d['revision']}"):
                 zatwierdz()
                 st.rerun()
 
-    with st.container(height=230, border=True):
-        for msg in ss.operator:
-            avatar = {"ty": ":material/person:", "operator_agent": ":material/smart_toy:", "system": ":material/check_circle:"}[msg["kto"]]
-            with st.chat_message(msg["kto"], avatar=avatar):
+    with st.container(height=250, border=False):
+        for msg in ss.op:
+            avatar = {"ty": ":material/support_agent:", "agent": ":material/smart_toy:", "system": ":material/check_circle:"}[msg["rola"]]
+            with st.chat_message("user" if msg["rola"] == "ty" else "assistant", avatar=avatar):
                 st.markdown(msg["tekst"])
-    op_box = st.container()
-    with st.form("operator_form", clear_on_submit=True, border=False):
-        zdanie = st.text_input("Napisz do centrali", key="zdanie_operatora",
-                               placeholder="np. kto gdzie jedzie · odpowiedz jako pogotowie: karetka za 10 minut")
-        if st.form_submit_button("Wyślij", icon=":material/send:", width="stretch") and zdanie.strip():
-            rozmowa_operatora(zdanie, op_box)
-            st.rerun()
+    zdanie = st.chat_input("Napisz do centrali, np. odpowiedz jako pogotowie: karetka za 10 minut", key="op_in")
+    if zdanie:
+        with c_flow:
+            operator_pisze(zdanie, na_zywo)
+        st.rerun()
+
+with st.sidebar:
+    st.caption("Demo")
+    if S["kodek"]:
+        st.warning(f"Kodek: {S['kodek']}", icon=":material/warning:")
+    if st.button("Nowa sesja", icon=":material/restart_alt:", width="stretch"):
+        st.cache_resource.clear()
+        ss.clear()
+        st.rerun()

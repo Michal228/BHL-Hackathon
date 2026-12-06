@@ -22,6 +22,22 @@ SCHEMA = {
 }
 
 
+_FOLD = str.maketrans("ąćęłńóśźż", "acelnoszz")
+WSKAZOWKI = {  # word stems (no diacritics) that always call for a service; only ever ADD to the model's pick
+    Role.POL: ("bij", "bojk", "noz", "bron", "strzel", "kradz", "napad", "przemoc", "grabi", "rabun", "pobil",
+               "przestep", "zagin", "fight", "knife", "gun", "loot", "violence", "crimin"),
+    Role.PRM: ("rann", "krwaw", "zlam", "nieprzytom", "zemdl", "zaslab", "uraz", "rana", "oparz", "zatru", "pord",
+               "respirator", "nie oddycha", "ciezarn", "injur", "bleed", "unconscious", "fainted", "broken"),
+    Role.PSP: ("pozar", "plonie", "pali sie", "dym", "uwiezi", "zasyp", "gruz", "zawal", "woda", "wodzie", "zalan",
+               "gaz", "linie energ", "kable", "fire", "smoke", "trapped", "rubble", "flood"),
+}
+
+
+def sluzby_z_tresci(text: str) -> set:
+    t = text.casefold().translate(_FOLD)
+    return {role for role, stems in WSKAZOWKI.items() if any(s in t for s in stems)}
+
+
 class OperatorAgent:
     def __init__(self, ask=ask_json):
         self.ask = ask
@@ -40,6 +56,7 @@ class OperatorAgent:
                 raise ValueError
         except (KeyError, ValueError, TypeError, AttributeError):
             raise LLMError("Model zwrócił niepoprawną propozycję.") from None
+        services = sorted(set(services) | sluzby_z_tresci(text))
         result = {"priority": priority, "services": services, "reason": reason}
         if place and place.casefold() not in ("nieznane", "brak", "unknown", "-"):
             result["place"] = place
