@@ -10,16 +10,20 @@ Repozytorium zawiera lokalny prototyp kompresji, agentów ACP, centralę, symula
 
 ## Demo z nagrywaniem głosu
 
-Na Macu z zainstalowanymi `whisper-cli`, `ffmpeg` i `ffprobe` uruchom dwa procesy:
+Na Macu potrzebne są `whisper-cli`, `ffmpeg` i `ffprobe`. Jeśli model Ollama nie jest jeszcze zainstalowany, przygotuj go jednorazowo:
 
 ```bash
 ollama pull qwen3:4b
 ollama cp qwen3:4b qwen3:4b-internal
-.venv/bin/python -m sedno.node.audio_api
+```
+
+Ekran i endpoint audio uruchamia jedna komenda:
+
+```bash
 .venv/bin/python -m streamlit run app/sala.py --server.port 8502
 ```
 
-Przy pierwszym uruchomieniu serwer pobiera model `ggml-small.bin` (488 MB) z [repozytorium whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.bin) do `resources/` i sprawdza jego SHA-256. Plik jest ignorowany przez Git. Kolejne uruchomienia działają bez internetu; można też wskazać istniejący model przez `SEDNO_WHISPER_MODEL` lub `--model`. Otwórz `http://127.0.0.1:8502`. W telefonie przycisk mikrofonu nagrywa głos i wysyła audio tylko do lokalnego `POST http://127.0.0.1:8093/api/transcribe`. Rozpoznany tekst trafia do edytowalnego pola. Przycisk **Wyślij** uruchamia dotychczasowy Skracacz, Weryfikator i podgląd; osobne potwierdzenie wysyła pakiet do centrali. Endpoint można sprawdzić przez `GET http://127.0.0.1:8093/health`. Audio jest przetwarzane w katalogu tymczasowym i usuwane po rozpoznaniu.
+Ekran sam uruchamia lokalny gateway API i Ollamę. Aplikacja używa **jednego adresu API** `127.0.0.1:8093`: `POST /api/transcribe` obsługuje Whisper, a `POST /api/chat` i `GET /api/tags` są przekazywane do Ollamy. Sam proces Ollama używa wewnętrznie `127.0.0.1:11434`; gateway jest jedynym adresem API używanym przez ekran. Przy pierwszym uruchomieniu pobiera model Whisper `ggml-small.bin` (488 MB) z [repozytorium whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.bin) do `resources/` i sprawdza jego SHA-256. Plik jest ignorowany przez Git. Kolejne uruchomienia działają bez internetu; można też wskazać istniejący model przez `SEDNO_WHISPER_MODEL`. Otwórz `http://127.0.0.1:8502`. W telefonie mikrofon nagrywa głos, a rozpoznany tekst trafia do edytowalnego pola. Przycisk **Wyślij** uruchamia dotychczasowy Skracacz, Weryfikator i podgląd; osobne potwierdzenie wysyła pakiet do centrali. Endpoint można sprawdzić przez `GET http://127.0.0.1:8093/health`. Audio jest przetwarzane w katalogu tymczasowym i usuwane po rozpoznaniu.
 
 ## Dane
 
