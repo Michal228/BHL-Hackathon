@@ -50,7 +50,7 @@ from sedno.node.transport import Outbox, make_link
 WEZEL = int(os.getenv("SEDNO_WEZEL", "1"))
 NODE_DIR = VAR / "node"
 SLUZBA_IKONA = {Sluzba.PSP: "🚒 Straż", Sluzba.PRM: "🚑 Pogotowie", Sluzba.POL: "🚓 Policja"}
-KROK_TYTUL = {"skracacz": "🤖 Skracacz", "fakty": "🤖 Weryfikator: fakty",
+KROK_TYTUL = {"tlumacz": "🌐 Tłumacz PL→EN", "skracacz": "🤖 Skracacz", "fakty": "🤖 Weryfikator: fakty",
               "porownanie": "🤖 Weryfikator: porównanie", "wybor": "⚙️ Wybór wariantu"}
 COMMANDS = [
     ("odpowiedzi", "Wszystkie odpowiedzi służb"),
@@ -150,6 +150,8 @@ def opis_kroku(ev: dict) -> str:
     k = ev["krok"]
     if ev.get("faza") == "blad":
         return f"błąd: {ev.get('blad')} → wysyłam oryginał"
+    if k == "tlumacz":
+        return f"EN: {ev.get('tekst_en', '')}"
     if k == "skracacz":
         return "\n".join(f"- **{n}** ({len(t.split())} sł.): {t}" for n, t in ev.get("warianty", {}).items())
     if k == "fakty":

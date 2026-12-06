@@ -451,10 +451,44 @@ def _oryginal(tekst: str, lista_faktow: list[str], oceny, odrzucone, runda, czas
     )
 
 
+TLUMACZ_NA_EN = ("Translate the emergency message from Polish to English. Translate faithfully: keep every "
+                 "piece of information, place names and numbers unchanged, keep negations and uncertainty. "
+                 "Add nothing. Return JSON only.")
+
+
 async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
+    """Shorten and verify. With config `tlumacz_na_en: true` a Polish call is first translated to
+    English and the English prompts and guards do the work (the model is stronger in English)."""
     tekst = _norm(tekst)
     if not tekst:
         raise ValueError("pusty tekst")
+    if llm.config().get("tlumacz_na_en") and L().kod == "pl":
+        from sedno.agents.jezyk import JEZYK_ROBOCZY
+
+        await _emit(on_event, krok="tlumacz", faza="start", runda=1)
+        t0 = time.perf_counter()
+        try:
+            data, _ = await llm.ask_json(TLUMACZ_NA_EN, tekst, {"type": "object", "properties": {
+                "en": {"type": "string"}}, "required": ["en"]}, name="tlumacz_en")
+            en = _norm(data.get("en", ""))
+        except llm.LLMError:
+            en = ""
+        dt = time.perf_counter() - t0
+        if en:
+            await _emit(on_event, krok="tlumacz", faza="koniec", runda=1, s=dt, tekst_en=en)
+            token = JEZYK_ROBOCZY.set("en")
+            try:
+                w = await _skroc(en, on_event)
+            finally:
+                JEZYK_ROBOCZY.reset(token)
+            w.czasy["tlumacz"] = dt
+            w.czasy["razem"] = w.czasy.get("razem", 0) + dt
+            return w
+        await _emit(on_event, krok="tlumacz", faza="blad", runda=1, blad="tłumaczenie nieudane, pracuję po polsku")
+    return await _skroc(tekst, on_event)
+
+
+async def _skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
     rundy_max = int(llm.config().get("rundy_max", 2))
     t_start = time.perf_counter()
     czasy: dict[str, float] = {}

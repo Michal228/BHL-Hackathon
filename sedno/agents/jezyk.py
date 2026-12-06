@@ -8,6 +8,7 @@ JSON keys and enum values in the schemas stay the same in every language.
 from __future__ import annotations
 
 import os
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -145,9 +146,13 @@ EN = Jezyk(
 PROFILE = {"pl": PL, "en": EN}
 
 
+# set by skroc() while it works on an English translation (config `tlumacz_na_en: true`)
+JEZYK_ROBOCZY: ContextVar[str | None] = ContextVar("jezyk_roboczy", default=None)
+
+
 def aktywny() -> Jezyk:
-    """SEDNO_LANG wins over config.yaml `lang`; default Polish."""
-    kod = os.getenv("SEDNO_LANG")
+    """Working language of this call, then SEDNO_LANG, then config.yaml `lang`; default Polish."""
+    kod = JEZYK_ROBOCZY.get() or os.getenv("SEDNO_LANG")
     if not kod:
         from sedno.common.llm import config
 

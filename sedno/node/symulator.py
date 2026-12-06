@@ -35,6 +35,7 @@ FIXTURES = ROOT / "tests" / "fixtures" / "wezwania.jsonl"
 
 # One lane per agent. Colours: first four slots of the dataviz reference palette, fixed order.
 AGENCI = {
+    "tlumacz": {"nazwa": "Tłumacz PL→EN", "ikona": ":material/translate:", "kolor": "#6a4ce2"},
     "skracacz": {"nazwa": "Skracacz", "ikona": ":material/content_cut:", "kolor": "#257de0"},
     "fakty": {"nazwa": "Weryfikator: fakty", "ikona": ":material/checklist:", "kolor": "#f47230"},
     "porownanie": {"nazwa": "Weryfikator: porównanie", "ikona": ":material/compare_arrows:", "kolor": "#00b894"},
@@ -97,6 +98,8 @@ def szczegoly(ev: dict) -> str:
     k = ev["krok"]
     if ev.get("faza") == "blad":
         return f"Błąd LLM: `{ev.get('blad')}`. Wysyłam oryginał (nic nie ginie)."
+    if k == "tlumacz":
+        return f"EN: {ev.get('tekst_en', '')}"
     if k == "skracacz":
         lines = [f"- **{n}** ({len(t.split())} słów): {t}" for n, t in ev.get("warianty", {}).items()]
         if ev.get("braki"):
