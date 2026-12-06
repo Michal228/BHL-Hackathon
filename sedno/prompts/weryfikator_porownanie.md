@@ -17,4 +17,18 @@ Dla każdego faktu (po numerze):
 "dodane": informacje ze SKRÓTU, których NIE MA w ORYGINALE (np. zmyślona diagnoza, liczba, której
 nie było). Wszystko, co jest w oryginale, NIE jest dodane. Zwykle ta lista jest pusta.
 
+Przykład
+ORYGINAŁ: "dzwonię z Marszałkowskiej 3 bo na Hożej 8 na drugim piętrze starszy pan upadł i nie może wstać chyba złamał nogę drzwi są zamknięte"
+FAKTY:
+1. zgłaszający z Marszałkowskiej 3
+2. miejsce: Hoża 8
+3. drugie piętro
+4. starszy pan upadł
+5. starszy pan nie może wstać
+6. prawdopodobnie złamana noga
+7. drzwi zamknięte
+Skrót: "hoża 8 p2 senior upadł nie wstaje prawdopodobnie złamana noga drzwi zamknięte"
+{"oceny": [{"nr": 1, "fragment": "", "ocena": "brak"}, {"nr": 2, "fragment": "hoża 8", "ocena": "zachowany"}, {"nr": 3, "fragment": "p2", "ocena": "zachowany"}, {"nr": 4, "fragment": "senior upadł", "ocena": "zachowany"}, {"nr": 5, "fragment": "nie wstaje", "ocena": "zachowany"}, {"nr": 6, "fragment": "prawdopodobnie złamana noga", "ocena": "zachowany"}, {"nr": 7, "fragment": "drzwi zamknięte", "ocena": "zachowany"}], "dodane": []}
+Zauważ: "fragment" to zawsze słowa przepisane ze SKRÓTU ("senior upadł"), nigdy z faktu ("starszy pan upadł").
+
 Zwróć tylko JSON.

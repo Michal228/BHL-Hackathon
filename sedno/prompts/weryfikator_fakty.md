@@ -14,4 +14,8 @@ Przykład
 Wezwanie: "pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam kobieta w ciąży i starsza pani na wózku kierowca uderzył się w głowę i krwawi ludzie nie mogą wyjść drzwi się zablokowały"
 {"fakty": ["miejsce: Tamka 12", "autobus wjechał do wody", "w autobusie kobieta w ciąży", "w autobusie starsza pani", "starsza pani na wózku", "kierowca uderzył się w głowę", "kierowca krwawi", "ludzie nie mogą wyjść", "drzwi zablokowane"]}
 
+Przykład (zgłaszający jest gdzie indziej niż zdarzenie)
+Wezwanie: "dzwonię z Marszałkowskiej 3 bo na Hożej 8 na drugim piętrze starszy pan upadł i nie może wstać chyba złamał nogę drzwi są zamknięte"
+{"fakty": ["miejsce: Hoża 8", "zgłaszający z Marszałkowskiej 3", "drugie piętro", "starszy pan upadł", "starszy pan nie może wstać", "prawdopodobnie złamana noga", "drzwi zamknięte"]}
+
 Zwróć tylko JSON.
