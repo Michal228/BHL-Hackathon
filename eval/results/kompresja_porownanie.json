@@ -1,0 +1,75 @@
+{
+ "korpus_treningowy": {
+  "linie": 204,
+  "bajty": 16871
+ },
+ "skroty": {
+  "n": 17,
+  "srednio_bajtow": {
+   "utf8": 69.9,
+   "zlib": 72.6,
+   "A": 43.8,
+   "R": 43,
+   "A_pakiet": 47.8,
+   "R_pakiet": 56
+  },
+  "mediana_bajtow": {
+   "utf8": 64,
+   "zlib": 70,
+   "A": 41,
+   "R": 39,
+   "A_pakiet": 45,
+   "R_pakiet": 52
+  },
+  "bity_na_znak": {
+   "utf8": 8.3,
+   "zlib": 8.63,
+   "A": 5.21,
+   "R": 5.11
+  },
+  "dekodowanie_poprawne": {
+   "A": "17/17",
+   "R": "17/17"
+  },
+  "ms_na_wiadomosc": {
+   "A": 1.11,
+   "R": 0.42
+  },
+  "A_lepszy_od_R_w_pct_wiadomosci": 52.9
+ },
+ "wejscia": {
+  "n": 28,
+  "srednio_bajtow": {
+   "utf8": 115.3,
+   "zlib": 109.2,
+   "A": 66.6,
+   "R": 72.5,
+   "A_pakiet": 70.6,
+   "R_pakiet": 85.5
+  },
+  "mediana_bajtow": {
+   "utf8": 110.0,
+   "zlib": 106.0,
+   "A": 65.0,
+   "R": 67.5,
+   "A_pakiet": 69.0,
+   "R_pakiet": 80.5
+  },
+  "bity_na_znak": {
+   "utf8": 8.4,
+   "zlib": 7.95,
+   "A": 4.85,
+   "R": 5.28
+  },
+  "dekodowanie_poprawne": {
+   "A": "28/28",
+   "R": "28/28"
+  },
+  "ms_na_wiadomosc": {
+   "A": 1.56,
+   "R": 0.66
+  },
+  "A_lepszy_od_R_w_pct_wiadomosci": 67.9
+ },
+ "uwagi": "A i R trenowane na tym samym korpusie; teksty testowe rozłączne z korpusem. Bajty 'A'/'R' to sama treść arytmetyczna; '_pakiet' to pełny pakiet z nagłówkiem i CRC (A: kontrakt §9.1, 4 B; R: format sedno.local, 13 B)."
+}
