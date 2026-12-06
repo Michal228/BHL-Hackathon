@@ -10,6 +10,7 @@ from sedno.common import llm
 def _install(handler, monkeypatch, tmp_path):
     monkeypatch.setattr(llm, "VAR", tmp_path)
     monkeypatch.setattr(llm, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(llm, "_client_loop", None)
 
 
 def test_ask_json_sends_schema_and_parses(monkeypatch, tmp_path):

@@ -73,12 +73,18 @@ def _cache_key(payload: dict) -> str:
 
 
 _client: httpx.AsyncClient | None = None
+_client_loop: object = None
 
 
 def _http() -> httpx.AsyncClient:
-    global _client
-    if _client is None or _client.is_closed:
+    """One client per event loop (the simulator and batch runs start a fresh loop per call)."""
+    import asyncio
+
+    global _client, _client_loop
+    loop = asyncio.get_running_loop()
+    if _client is None or _client.is_closed or (_client_loop is not None and _client_loop is not loop):
         _client = httpx.AsyncClient(timeout=TIMEOUT_S)
+    _client_loop = loop
     return _client
 
 
