@@ -274,6 +274,60 @@ def test_answer_is_merged_into_the_call():
     assert shrink.uzupelnij("złamałem nogę", {"adres": "  "}) == "złamałem nogę"
 
 
+def test_keeps_passing_first_round_variant_if_noise_cleanup_fails(monkeypatch):
+    fact = "miejsce: Tamka 12"
+    events = []
+    monkeypatch.setattr(llm, "config", lambda: {"rundy_max": 2})
+
+    async def ask_json(system, user, schema, *, name):
+        if name == "fakty":
+            return {"fakty": [fact, {"fakt": "gra komputerowa", "rodzaj": "szum"}]}, 0.1
+        if name == "skracacz":
+            if "WYŁĄCZNIE" in user:
+                assert fact in user
+                return {"minimalny": "piwnica"}, 0.1
+            return {"minimalny": "tamka 12 gra komputerowa"}, 0.1
+        return {"oceny": [], "dodane": []}, 0.1
+
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+    result = asyncio.run(shrink.skroc("Przy Tamce 12 zalewa piwnicę, a w tle jest gra komputerowa.", events.append))
+
+    assert (result.skrot, result.runda) == ("tamka 12 gra komputerowa", 1)
+    assert result.odrzucone["minimalny_r2"] == [f"brak: {fact}"]
+    assert events[-1]["runda"] == 2
+    assert events[-1]["skrot"] == result.skrot
+
+
+@pytest.mark.parametrize("translation_succeeds", [True, False])
+def test_translation_uses_the_working_language_only_for_this_run(monkeypatch, translation_succeeds):
+    monkeypatch.setattr(llm, "config", lambda: {"tlumacz_na_en": True})
+    monkeypatch.delenv("SEDNO_LANG", raising=False)
+    calls = []
+    events = []
+
+    async def ask_json(system, user, schema, *, name):
+        calls.append((name, jezyk.aktywny().kod))
+        if name == "tlumacz_en":
+            if not translation_succeeds:
+                raise llm.LLMError("translation unavailable")
+            return {"en": "Water is flooding the basement at Tamka 12."}, 0.1
+        return {}, 0.1
+
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+
+    async def run():
+        result = await shrink.skroc("Woda zalewa piwnicę przy Tamce 12.", events.append)
+        assert jezyk.aktywny().kod == "pl"
+        return result
+
+    result = asyncio.run(run())
+    assert calls[0] == ("tlumacz_en", "pl")
+    assert {code for _, code in calls[1:]} == ({"en"} if translation_succeeds else {"pl"})
+    assert events[1]["faza"] == ("koniec" if translation_succeeds else "blad")
+    assert ("tlumacz" in result.czasy) == translation_succeeds
+
+
+
 def test_negation_in_meaning_and_shared_quotes():
     """Real case (flagship demo call): 'ludzie uwięzieni' = 'ludzie nie mogą wyjść'; 'seniorka na wózku'
     proves both 'starsza pani' facts."""
