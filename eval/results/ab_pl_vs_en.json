@@ -1,0 +1,11 @@
+{
+ "n": 20,
+ "pl_skrocone": 16,
+ "en_skrocone": 18,
+ "pl_redukcja_slow_pct": 35.6,
+ "en_redukcja_slow_pct": 54.5,
+ "pl_bajty_skrot_srednio": 93.0,
+ "en_bajty_skrot_srednio": 74.4,
+ "pl_czas_s_mediana": 12.5,
+ "en_czas_s_mediana_z_tlumaczeniem": 9.8
+}

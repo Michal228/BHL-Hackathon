@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from sedno.agents import shrink
+from sedno.agents import jezyk, shrink
 from sedno.common import llm
 
 TEKST = ("pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam kobieta w ciąży "
@@ -198,3 +198,66 @@ def test_clean_variant_beats_shorter_one_with_private_content():
     warianty = {"krotki": "czad ból głowy", "minimalny": "czad internet"}
     zb = {"krotki": [], "minimalny": ["internet"]}
     assert shrink.wybierz(warianty, {"krotki": [], "minimalny": []}, "", zb) == "krotki"
+
+
+def test_uncertainty_said_twice_is_one_fact():
+    out = shrink.usun_duplikaty_niepewnosci(
+        ["miejsce: politechnika warszawska", "profesor chyba zemdlał", "nie wiadomo czy profesor zemdlał"])
+    assert out == ["miejsce: politechnika warszawska", "profesor chyba zemdlał"]
+    two = ["mężczyzna chyba oddycha", "nie wiadomo czy ma puls"]
+    assert shrink.usun_duplikaty_niepewnosci(two) == two
+
+
+def test_missing_address_always_asks(monkeypatch):
+    async def ask_json(system, user, schema, *, name="llm", model=None):
+        return {"fakty": [{"fakt": "miejsce: nieznane", "rodzaj": "ratunkowy"},
+                          {"fakt": "rolnik spadł z drabiny", "rodzaj": "ratunkowy"},
+                          {"fakt": "mamy wykład", "rodzaj": "szum"}],
+                "dopytaj": ["Czy oddycha?"]}, 0.0
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+    f, _, szum, q, _ = asyncio.run(shrink.fakty("rolnik spadł z drabiny mamy wykład"))
+    assert f == ["rolnik spadł z drabiny"] and szum == ["mamy wykład"]
+    assert q[0] == jezyk.PL.pytanie_adres and "Czy oddycha?" in q
+
+
+def test_place_without_number_asks_for_details(monkeypatch):
+    async def ask_json(system, user, schema, *, name="llm", model=None):
+        return {"fakty": [{"fakt": "miejsce: politechnika warszawska", "rodzaj": "ratunkowy"},
+                          {"fakt": "profesor chyba zemdlał", "rodzaj": "ratunkowy"}], "dopytaj": []}, 0.0
+    monkeypatch.setattr(llm, "ask_json", ask_json)
+    _, _, _, q, _ = asyncio.run(shrink.fakty("profesor politechnika warszawska chyba zemdlał"))
+    assert q == [jezyk.PL.pytanie_miejsce]
+
+
+def test_nie_prefix_words_are_not_negations():
+    """Real bug on Disaster Response: 'niedaleko Sogebank' was treated as a negation."""
+    assert not shrink.zgubiona_negacja("niedaleko Sogebank", "sogebank")
+    assert not shrink.zgubiona_negacja("część poszkodowanych w nieciężkim stanie", "lżej ranni")
+    assert shrink.zgubiona_negacja("mężczyzna nieprzytomny", "mężczyzna przytomny")
+    assert shrink.zgubiona_negacja("nikogo nie ma", "ktoś jest")
+
+
+def test_guards_work_without_diacritics():
+    assert not shrink.dodane_liczby("piec osob rannych na trzecim pietrze", "5 rannych p3")
+    assert shrink.zgubiona_negacja("zaden lekarz nie dojechal", "lekarz dojechal")
+    assert shrink.zgubiona_niepewnosc("wydaje mi sie ze nie oddycha", "nie oddycha")
+
+
+def test_secondary_facts_may_be_missing_key_facts_never():
+    oceny = [{"fakt": "miejsce: Jacmel", "ocena": "zachowany", "fragment": "jacmel"},
+             {"fakt": "od wtorku śpią na ulicy", "ocena": "brak", "fragment": ""},
+             {"fakt": "w domach zostały dokumenty", "ocena": "brak", "fragment": ""},
+             {"fakt": "potrzebna policja", "ocena": "brak", "fragment": ""}]
+    pom = {"od wtorku śpią na ulicy", "w domach zostały dokumenty"}
+    assert shrink.problemy(oceny, [], pom, limit=2) == ["brak: potrzebna policja"]
+    assert len(shrink.problemy(oceny, [], pom, limit=1)) == 2
+    zmieniony = [{"fakt": "od wtorku śpią na ulicy", "ocena": "zmieniony", "fragment": "od środy"}]
+    assert shrink.problemy(zmieniony, [], {"od wtorku śpią na ulicy"}, limit=2)  # changed meaning always fails
+
+
+def test_key_facts_forced_by_code():
+    assert shrink.kluczowy_z_urzedu("potrzebna policja")
+    assert shrink.kluczowy_z_urzedu("nikogo nie ma w środku")
+    assert shrink.kluczowy_z_urzedu("2 osoby ranne")
+    assert shrink.kluczowy_z_urzedu("miejsce: Jacmel")
+    assert not shrink.kluczowy_z_urzedu("w domach zostały dokumenty")

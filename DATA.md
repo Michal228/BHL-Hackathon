@@ -19,3 +19,22 @@ Ręczne polskie tłumaczenia tych samych 50 wiadomości znajdują się w `data/p
 ## Ślepy test
 
 `python3 -m eval.slepy_test prepare` tworzy przemieszane przypadki z oryginału i skrótu oraz osobny klucz. Odbiorcy odpowiadają na sześć pytań, nie widząc klucza. Dopiero po zebraniu odpowiedzi recenzent porównuje pary i przygotowuje `blind_verdicts.jsonl` z sześcioma wartościami logicznymi `equivalent` na ID. `python3 -m eval.slepy_test score` liczy wynik z tych werdyktów. Bez zebranych odpowiedzi wynik ślepego testu nie jest podawany.
+
+## Ewaluacja Skracacza i Weryfikatora na Disaster Response (`eval/dr_eval.py`)
+
+Zestaw ma 200 wiadomości:
+- 50 ręcznych polskich tłumaczeń z faktami wzorcowymi, opisanych wyżej (`zrodlo: reczne`); pierwsze 40
+  służą też do strojenia promptów i trenowania kodera, ostatnie 10 są odłożone;
+- 150 wiadomości wylosowanych (ziarno 0) z części `test` zbioru spośród `genre=direct`, `request=1`,
+  `related=1`, `PII=0` o długości 40–320 znaków (`zrodlo: maszynowe`). Przetłumaczył je na polski lokalny
+  model (`qwen3:4b-instruct`), więc tłumaczenia są **maszynowe** i miejscami toporne. Wszystkie 150 są
+  odłożone: nie służyły do strojenia promptów ani trenowania kodera.
+
+Wersje wejścia: `czysta` (tekst), `telefon` (monologi z `pl_wezwania_telefon.jsonl`, tylko 50 ręcznych),
+`szum` (deterministyczne zaszumienie: brak polskich znaków w ok. 60% słów, przestawione litery w ok. 10%,
+bez interpunkcji) oraz `en` (oryginalna angielska treść, bez tłumaczenia).
+
+Licencja źródła jest na karcie zbioru oznaczona jako **unknown**, a strona źródłowa Appen nie jest już
+dostępna. Dlatego surowe pliki zbioru, tłumaczenia maszynowe i wyniki per wiadomość zostają lokalnie w
+`var/dr/` (poza repozytorium). Do repozytorium trafiają tylko zagregowane liczby
+(`eval/results/dr_summary.json`, `eval/results/kompresja_porownanie.json`).

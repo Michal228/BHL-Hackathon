@@ -35,6 +35,7 @@ FIXTURES = ROOT / "tests" / "fixtures" / "wezwania.jsonl"
 
 # One lane per agent. Colours: first four slots of the dataviz reference palette, fixed order.
 AGENCI = {
+    "tlumacz": {"nazwa": "Tłumacz PL→EN", "ikona": ":material/translate:", "kolor": "#6a4ce2"},
     "skracacz": {"nazwa": "Skracacz", "ikona": ":material/content_cut:", "kolor": "#257de0"},
     "fakty": {"nazwa": "Weryfikator: fakty", "ikona": ":material/checklist:", "kolor": "#f47230"},
     "porownanie": {"nazwa": "Weryfikator: porównanie", "ikona": ":material/compare_arrows:", "kolor": "#00b894"},
@@ -97,13 +98,20 @@ def szczegoly(ev: dict) -> str:
     k = ev["krok"]
     if ev.get("faza") == "blad":
         return f"Błąd LLM: `{ev.get('blad')}`. Wysyłam oryginał (nic nie ginie)."
+    if k == "tlumacz":
+        return f"EN: {ev.get('tekst_en', '')}"
     if k == "skracacz":
         lines = [f"- **{n}** ({len(t.split())} słów): {t}" for n, t in ev.get("warianty", {}).items()]
         if ev.get("braki"):
             lines.insert(0, "Poprawki z poprzedniej rundy: " + "; ".join(ev["braki"]))
         return "\n".join(lines)
     if k == "fakty":
-        return "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+        txt = "\n".join(f"{i}. {f}" for i, f in enumerate(ev.get("fakty", []), 1))
+        if ev.get("prywatne"):
+            txt += "\n\nSzum, do usunięcia: " + "; ".join(ev["prywatne"])
+        if ev.get("dopytaj"):
+            txt += "\n\nDo dopytania: " + " ".join(ev["dopytaj"])
+        return txt
     if k == "porownanie":
         return "\n".join(
             f"- **{n}** ✓ wszystkie fakty, nic nie dodano" if v["przechodzi"]
@@ -236,6 +244,9 @@ def wynik(msg: dict) -> None:
     pakiet, kodek = encode_packet(m)
     s = stats.staty(w, pakiet)
 
+    dopytaj = next((e.get("dopytaj") for e in msg["events"] if e["krok"] == "fakty" and e.get("dopytaj")), None)
+    if dopytaj:
+        st.info("\n".join(f"- {q}" for q in dopytaj), title="Dopytaj zgłaszającego", icon=":material/help:")
     if w.wariant == "oryginal":
         st.warning("Żaden skrót nie zachował wszystkich faktów, więc wysyłamy oryginał (nic nie ginie).",
                    title="Wysyłka oryginału", icon=":material/shield:")

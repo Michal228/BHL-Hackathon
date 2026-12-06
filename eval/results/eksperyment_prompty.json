@@ -1,0 +1,37 @@
+{
+ "n": 20,
+ "warianty": {
+  "pl": {
+   "skrocone": 14,
+   "redukcja_slow_pct": 31.8,
+   "bajty_utf8_skrot": 101.3,
+   "fakty_wzorcowe_zachowane_pct": 74.2,
+   "wiadomosci_bez_utraty": "8/20",
+   "czas_s_mediana": 12.7
+  },
+  "en_pl": {
+   "skrocone": 15,
+   "redukcja_slow_pct": 37.2,
+   "bajty_utf8_skrot": 88.8,
+   "fakty_wzorcowe_zachowane_pct": 68.2,
+   "wiadomosci_bez_utraty": "6/20",
+   "czas_s_mediana": 12.2
+  },
+  "tlum": {
+   "skrocone": 18,
+   "redukcja_slow_pct": 42.9,
+   "bajty_utf8_skrot": 74.4,
+   "fakty_wzorcowe_zachowane_pct": 59.1,
+   "wiadomosci_bez_utraty": "3/20",
+   "czas_s_mediana": 9.8
+  },
+  "pl_v2_wagi": {
+   "skrocone": 16,
+   "redukcja_slow_pct": 35.1,
+   "bajty_utf8_skrot": 91.2,
+   "fakty_wzorcowe_zachowane_pct": 72.7,
+   "wiadomosci_bez_utraty": "9/20",
+   "czas_s_mediana": 14.4
+  }
+ }
+}

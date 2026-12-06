@@ -1,0 +1,38 @@
+{
+ "zrodlo": "Disaster Response Messages (Appen) via Hugging Face; licencja: unknown",
+ "model": "qwen3:4b-instruct",
+ "przebiegi": {
+  "pl_czysta": {
+   "n": 68,
+   "runda_1": 41,
+   "runda_2": 11,
+   "oryginal": 16,
+   "bledy_llm": 9,
+   "redukcja_slow_pct_srednia": 32.4,
+   "redukcja_slow_pct_srednia_skroconych": 42.4,
+   "redukcja_bajtow_pct_srednia": 45.1,
+   "slowa_wejscie_srednio": 17.5,
+   "slowa_skrot_srednio": 11.7,
+   "czas_s_p50": 9.0,
+   "czas_s_p95": 17.8,
+   "zmyslone_liczby": 0,
+   "z_pytaniami_dopytaj": 65,
+   "z_usunietym_szumem": 14,
+   "kodek": "kodek AC",
+   "kategorie": {
+    "n": 68,
+    "zgodnosc_oryginal_vs_skrot_pct": 93.5,
+    "identyczny_zestaw_kategorii_pct": 61.8,
+    "f1_vs_etykiety_oryginal": 0.857,
+    "f1_vs_etykiety_skrot": 0.758
+   },
+   "fakty_wzorcowe": {
+    "wiadomosci": 50,
+    "fakty": 158,
+    "sedzia_znajduje_w_oryginale_pct": 94.3,
+    "zachowane_w_skrocie_pct": 64.4,
+    "wiadomosci_bez_utraty_pct": 30.0
+   }
+  }
+ }
+}

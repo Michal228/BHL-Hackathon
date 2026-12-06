@@ -4,6 +4,8 @@ rundy_max: 2
 eter: {port_wezel: 7001, port_sztab: 7002, http: 7070, tryb: lora}
 sztab_api: 127.0.0.1:8090
 panel: 8070
-ac_model: examples/arithmetic/ac_model.json   # demo model from A, until the trained one lands
-ac_model_sha: 6b7c8103a5e63eaa2e7e62c82a052da07f8deca5e6154fa0a47c59c9e973a647
+ac_model: resources/ac_model_v1.json   # A-format model trained on the SEDNO corpus (eval/kompresja.py)
+ac_model_sha: 1b317f074bc1bec139a51e19ea840d4ff6c0b108641b05c543ea84414362f729
 llm_options: {num_ctx: 4096, num_gpu: 99}
+tlumacz_na_en: false  # OFF: translation is not verified against the Polish original ("zemdlał" -> "passed away"); see eval/results/ab_pl_vs_en.json
+dopuszczalne_pominiecia: 2   # up to N secondary (background) facts may be missing; key facts never
