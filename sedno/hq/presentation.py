@@ -68,7 +68,8 @@ def queue_text(cases: list[dict]) -> str:
         lines.append(f"- #{case['id']} · {priority} · {_where(case)} · czeka {waiting} · "
                      f"{services_text(case['services'])}")
     if cases:
-        lines.append("\nNapisz np. „otwórz 3” albo od razu „3 czerwony straż i pogotowie”.")
+        case_id = cases[0]["id"]
+        lines.append(f"\nMożesz napisać „otwórz {case_id}” albo „{case_id} czerwony straż i pogotowie”.")
     return "\n".join(lines) if cases else "Kolejka jest pusta."
 
 

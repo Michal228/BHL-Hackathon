@@ -74,14 +74,13 @@ def _check_rating(fact: str, rating: dict, variant: str, literal_words: list[str
     if status not in OCENY:
         status = "brak"
     quote = normalize(rating.get("fragment", ""))
-    if literal_words:
-        status = "zachowany"
+    if status == "zachowany":
         if not cytat_jest_w_skrocie(quote, variant):
-            quote = " ".join(literal_words)
-    elif status == "zachowany":
-        if not cytat_jest_w_skrocie(quote, variant):
-            status = "brak"
-        elif zgubiona_negacja(fact, quote):
+            if literal_words:
+                quote = " ".join(literal_words)
+            else:
+                status = "brak"
+        if status == "zachowany" and zgubiona_negacja(fact, quote):
             status = "zmieniony"
     return {"fakt": fact, "ocena": status, "fragment": quote}
 

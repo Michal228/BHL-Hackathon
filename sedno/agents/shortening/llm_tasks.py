@@ -17,7 +17,8 @@ SCHEMA_SKRACACZ = {
 }
 SCHEMA_FAKTY = {
     "type": "object",
-    "properties": {"fakty": {"type": "array", "items": {
+    "properties": {"miejsce": {"type": "string", "maxLength": 120},
+        "fakty": {"type": "array", "items": {
         "type": "object",
         "properties": {"fakt": {"type": "string"},
                        "rodzaj": {"type": "string", "enum": ["ratunkowy", "szum"]},
@@ -26,7 +27,7 @@ SCHEMA_FAKTY = {
     }},
         # questions the operator should ask the caller (missing address, breathing...)
         "dopytaj": {"type": "array", "items": {"type": "string"}, "maxItems": 3}},
-    "required": ["fakty", "dopytaj"],
+    "required": ["miejsce", "fakty", "dopytaj"],
 }
 SCHEMA_POROWNANIE = {
     "type": "object",

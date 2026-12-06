@@ -8,6 +8,17 @@ Podczas awarii łączności chaotyczne wezwanie musi dotrzeć do ratowników prz
 
 Repozytorium zawiera lokalny prototyp kompresji, agentów ACP, centralę, symulator eteru i ekran demonstracyjny. Szczegóły danych i ograniczenia licencji opisuje [DATA.md](DATA.md).
 
+## Demo w JetBrains Air (bez mikrofonu)
+
+`SEDNO Węzeł` przyjmuje wpisane wezwanie, uruchamia Skracacza i Weryfikatora, pokazuje fakty oraz statystyki i pyta o zgodę na wysyłkę. `SEDNO Dyspozytor` odbiera je przez lokalny symulator eteru, proponuje priorytet i służby, pozwala zmienić decyzję i wysyła zatwierdzoną odpowiedź przez ten sam pipeline. Dyspozytor uruchamia eter i API centrali we własnym procesie Air; Węzeł może być otwarty wcześniej. Oba procesy próbują uruchomić lokalną Ollamę, jeśli nie działa. Model `qwen3:4b-internal` musi być już dostępny lokalnie.
+
+1. Uruchom `.venv/bin/python scripts/gen_acp_json.py` i wklej wynik do **Manage Agents → Edit acp.json** w Air. Zrestartuj Air. Generator wpisuje ścieżki z bieżącego repozytorium; `--python` wskazuje inny interpreter.
+2. Otwórz `SEDNO Dyspozytor`, potem `SEDNO Węzeł`. W Węźle wpisz wezwanie z adresem i zatwierdź nadanie.
+3. W Dyspozytorze otwórz zgłoszenie (`otwórz 1`), zatwierdź priorytet i służby, potem napisz np. `odpowiedz jako pogotowie: karetka za 12 minut`. Węzeł odbierze odpowiedź automatycznie.
+
+Nowe zgłoszenia i odpowiedzi są wysyłane do Air jako powiadomienia ACP poza turą, gdy klient ogłasza obsługę `session.notices`. W innych wersjach klienta agent próbuje wysłać wiadomość ACP; `/nowe` i `/odpowiedzi` pozostają dostępne. Pokazywanie powiadomień poza turą zależy od wersji Air i wymaga sprawdzenia w tej instalacji. Bez mikrofonu nie uruchamia się Whisper ani bramka audio.
+W Dyspozytorze LLM z `think=false` wybiera narzędzie przez ograniczony schemat JSON dla swobodnych próśb, np. „pokaż kolejkę” → `kolejka()` i „czy są nowe zdarzenia?” → `nowe()`. Air pokazuje wybór modelu oraz wykonanie narzędzia ACP; dane pochodzą z lokalnej bazy. Polecenia ze slashem są skrótami, a parser regułowy działa awaryjnie przy niedostępnej Ollamie. Odczyt kolejki pokazuje jeden wiersz na zgłoszenie, a historii zdarzeń szukaj pod `/nowe`.
+
 ## Demo z nagrywaniem głosu
 
 Na Macu potrzebne są `whisper-cli`, `ffmpeg` i `ffprobe`. Jeśli model Ollama nie jest jeszcze zainstalowany, przygotuj go jednorazowo:

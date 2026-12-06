@@ -14,6 +14,7 @@ import asyncio
 import itertools
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -35,6 +36,7 @@ from acp.schema import (
     ContentToolCallContent,
     Implementation,
     PermissionOption,
+    SessionUpdateNotice,
     TextContentBlock,
     ToolCallProgress,
     ToolCallStart,
@@ -75,6 +77,21 @@ def _content(t: str) -> list[ContentToolCallContent]:
 
 def _fmt_s(s: float | None) -> str:
     return f"{s:.1f} s".replace(".", ",") if s is not None else ""
+
+
+def _powtorzone_wezwanie(oryginal: str, odpowiedz: str) -> bool:
+    """Detect a corrected full call, not a short answer to the address question."""
+    before = set(re.findall(r"\w+", oryginal.casefold()))
+    after = set(re.findall(r"\w+", odpowiedz.casefold()))
+    return len(before) >= 8 and len(after) >= 8 and len(before & after) / len(before) >= 0.7
+
+
+def _usun_powtorzone_wezwanie_w_adresie(tekst: str) -> str:
+    """Use a corrected full call accidentally appended as an address answer."""
+    parts = re.split(r"\s+Adres:\s*", tekst, maxsplit=1, flags=re.IGNORECASE)
+    if len(parts) == 2 and _powtorzone_wezwanie(parts[0], parts[1]):
+        return parts[1].strip()
+    return tekst
 
 
 def _append_jsonl(name: str, rec: dict) -> None:
@@ -204,6 +221,8 @@ class NodeAgent:
     def __init__(self) -> None:
         self.conn: Any = None
         self.sessions: set[str] = set()
+        self.notices_supported = False
+        self.loop: asyncio.AbstractEventLoop | None = None
         self.odpowiedzi: list[Wiadomosc] = []     # all service replies
         self.nowe: list[Wiadomosc] = []           # not yet shown to the operator
         self.wyslane: list[dict] = []             # stats of sent calls (this process)
@@ -217,7 +236,9 @@ class NodeAgent:
         self.conn = conn
 
     # ACP methods ---------------------------------------------------------------------------
-    async def initialize(self, protocol_version: int, **_: Any) -> InitializeResponse:
+    async def initialize(self, protocol_version: int, client_capabilities=None, **_: Any) -> InitializeResponse:
+        session = getattr(client_capabilities, "session", None)
+        self.notices_supported = getattr(session, "notices", None) is not None
         return InitializeResponse(
             protocol_version=PROTOCOL_VERSION,
             agent_capabilities=AgentCapabilities(load_session=False),
@@ -226,6 +247,7 @@ class NodeAgent:
 
     async def new_session(self, cwd: str, **_: Any) -> NewSessionResponse:
         sid = uuid.uuid4().hex
+        self.loop = asyncio.get_running_loop()
         self.sessions.add(sid)
         asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(self._announce(sid)))
         return NewSessionResponse(session_id=sid)
@@ -244,8 +266,12 @@ class NodeAgent:
             elif text and session_id in self.oczekujace:
                 # the operator's answer to the blocking question: merge it and run everything again
                 czeka = self.oczekujace.pop(session_id)
-                pelne = uzupelnij(czeka["tekst"], {czeka["brakuje"][0]: text})
-                await self._say(session_id, f"➕ Dołączam do wezwania: „{text}”. Przeliczam od nowa.")
+                if _powtorzone_wezwanie(czeka["tekst"], text):
+                    pelne = text
+                    await self._say(session_id, "✏️ Traktuję tę wiadomość jako poprawioną wersję całego wezwania. Przeliczam od nowa.")
+                else:
+                    pelne = uzupelnij(czeka["tekst"], {czeka["brakuje"][0]: text})
+                    await self._say(session_id, f"➕ Dołączam do wezwania: „{text}”. Przeliczam od nowa.")
                 await self._wezwanie(session_id, pelne)
             elif text:
                 await self._wezwanie(session_id, text)
@@ -287,6 +313,22 @@ class NodeAgent:
             self.odpowiedzi.append(m)
             self.nowe.append(m)
             _append_jsonl("odpowiedzi.jsonl", {"t": time.time(), **asdict(m)})
+            if self.loop and not self.loop.is_closed():
+                for sid in tuple(self.sessions):
+                    self.loop.call_soon_threadsafe(lambda sid=sid, m=m: asyncio.create_task(self._notify_reply(sid, m)))
+
+    async def _notify_reply(self, sid: str, m: Wiadomosc) -> None:
+        try:
+            title = f"📨 Odpowiedź do zgłoszenia #{m.nr}"
+            description = opis_odpowiedzi(m)
+            if self.notices_supported:
+                await self._update(sid, SessionUpdateNotice(severity="info", title=title,
+                                                            description=description))
+            else:
+                await self._say(sid, f"{title}\n\n{description}")
+        except Exception:
+            _append_jsonl("errors.jsonl", {"t": time.time(), "error": "Nie udało się pokazać odpowiedzi w Air",
+                                           "nr": m.nr})
 
     async def _nowe_block(self, sid: str, always: bool = False) -> None:
         if self.nowe:
@@ -325,6 +367,7 @@ class NodeAgent:
 
     # the main flow -------------------------------------------------------------------------
     async def _wezwanie(self, sid: str, text: str, wymus: bool = False) -> None:
+        text = _usun_powtorzone_wezwanie_w_adresie(text)
         await self._nowe_block(sid)
         open_tools: dict[str, str] = {}
         dopytaj: list[str] = []

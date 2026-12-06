@@ -16,7 +16,8 @@ from uuid import uuid4
 from acp import PROTOCOL_VERSION, InitializeResponse, NewSessionResponse, PromptResponse, run_agent
 from acp.schema import (
     AgentCapabilities, AgentMessageChunk, AvailableCommand, AvailableCommandsUpdate, ContentToolCallContent,
-    Implementation, PermissionOption, TextContentBlock, ToolCallProgress, ToolCallStart, ToolCallUpdate,
+    Implementation, PermissionOption, SessionUpdateNotice, TextContentBlock, ToolCallProgress, ToolCallStart,
+    ToolCallUpdate,
 )
 from acp.stdio import stdio_streams
 
@@ -52,16 +53,26 @@ class Chat:
         self.connection = connection
         self.session_id = session_id
         self.cursor = 0
+        self.watch_cursor = 0
         self.case_id = None
         self.lock = asyncio.Lock()
         self.turn = None
         self.ids = count(1)
+        self.notices_supported = False
+        self.announced_cases = set()
 
     async def update(self, update):
         await self.connection.session_update(session_id=self.session_id, update=update)
 
     async def say(self, text):
         await self.update(AgentMessageChunk(session_update="agent_message_chunk", content=_text(text + "\n\n")))
+
+    async def notify(self, title, description):
+        """Push outside a prompt when the client supports notices; keep a message fallback."""
+        if self.notices_supported:
+            await self.update(SessionUpdateNotice(severity="info", title=title, description=description))
+        else:
+            await self.say(f"{title}\n\n{description}")
 
     async def start_tool(self, title, *, kind="think"):
         tool_id = f"t{next(self.ids)}"
@@ -75,6 +86,18 @@ class Chat:
             session_update="tool_call_update", tool_call_id=tool_id, title=title,
             status="completed" if ok else "failed", content=_content(text) if text else None,
         ))
+
+    async def call_api(self, client, action, title, render, *, kind="fetch", **params):
+        """Show a headquarters API operation as an ACP tool call in Air."""
+        tool_id = await self.start_tool(title, kind=kind)
+        try:
+            result = await client.request(action, **params)
+            body = render(result)
+        except (Exception, asyncio.CancelledError) as exc:
+            await self.finish_tool(tool_id, title, str(exc), ok=False)
+            raise
+        await self.finish_tool(tool_id, title, body)
+        return result
 
     async def permission(self, title, text, choices):
         tool_id = f"t{next(self.ids)}"
@@ -170,8 +193,12 @@ class OperatorChat:
         if selected is None:
             await self.chat.say("Przydział bez zmian. Możesz edytować propozycję i użyć /zatwierdz.")
             return
-        await self.client.request("decide", case_id=draft.case_id, priority=selected,
-                                  services=draft.services, revision=draft.revision, proposal_id=draft.proposal_id)
+        await self.chat.call_api(
+            self.client, "decide", f"✅ zatwierdz({draft.case_id})",
+            lambda _: f"{COLORS[selected]} · {services_text(draft.services)}", kind="execute",
+            case_id=draft.case_id, priority=selected, services=draft.services,
+            revision=draft.revision, proposal_id=draft.proposal_id,
+        )
         self.draft = None
         await self.chat.say(f"Zatwierdzono #{draft.case_id} · {COLORS[selected]} · {services_text(draft.services)}.")
 
@@ -186,7 +213,8 @@ class OperatorChat:
             color = parse_priority(args[1])
             if not self.draft or self.draft.case_id != case_id:
                 # The explicit color should take precedence over a fresh model suggestion.
-                case = await self.client.request("detail", case_id=case_id)
+                case = await self.chat.call_api(self.client, "detail", f"📄 zgloszenie({case_id})",
+                                                detail_text, case_id=case_id)
                 self.chat.case_id = case_id
                 proposal = case["proposal"]
                 suggested_services = proposal["services"] if proposal and not case["priority"] else []
@@ -197,6 +225,8 @@ class OperatorChat:
             await self.approve()
         elif command == "sluzby" and args:
             self._current().services = sorted({parse_service(word) for word in args})
+            tool = await self.chat.start_tool("🧭 sluzby()", kind="edit")
+            await self.chat.finish_tool(tool, "🧭 sluzby()", services_text(self.draft.services))
             await self.chat.say(f"Służby do zatwierdzenia · {services_text(self.draft.services)}.")
         elif command == "zatwierdz" and not args:
             await self.approve()
@@ -207,21 +237,19 @@ class OperatorChat:
 
 
     # natural language -------------------------------------------------------------------------
-    async def converse(self, text):
-        """Plain sentences instead of slash commands. Rules first; the model only when they fail."""
-        intent = rozpoznaj(text, Role.OPER)
-        if intent.akcja == "nieznane":
-            try:
-                board = await self.client.request("board")
-                intent = z_modelu(await self.agent.intent(text, board_context(board)))
-            except LLMError:
-                pass
+    async def converse(self, text, intent=None):
+        """Execute a model-selected action; deterministic parsing is an offline fallback."""
+        if intent is None or intent.akcja == "nieznane":
+            intent = rozpoznaj(text, Role.OPER)
         akcja = intent.akcja
         if akcja == "kolejka":
-            await self.chat.say(queue_text(await self.client.request("queue")))
+            queue = await self.chat.call_api(self.client, "queue", "📋 kolejka()", queue_text)
+            await self.chat.say(queue_text(queue))
         elif akcja == "tablica" or akcja == "statystyki":
             service = intent.dodaj[0] if len(intent.dodaj) == 1 else None
-            await self.chat.say(board_text(await self.client.request("board"), service=service))
+            board = await self.chat.call_api(self.client, "board", "📊 tablica()",
+                                             lambda value: board_text(value, service=service))
+            await self.chat.say(board_text(board, service=service))
         elif akcja == "otworz" and intent.zgloszenie:
             await self._open_id(intent.zgloszenie)
         elif akcja == "decyzja":
@@ -233,21 +261,59 @@ class OperatorChat:
         elif akcja == "pytanie":
             await self._question(text)
         elif akcja == "zakoncz" and intent.zgloszenie:
-            result = await self.client.request("close", case_id=intent.zgloszenie)
+            result = await self.chat.call_api(
+                self.client, "close", f"✅ zakoncz({intent.zgloszenie})",
+                lambda value: "Zamknięto" if value["closed"] else "Już zamknięte",
+                kind="execute", case_id=intent.zgloszenie,
+            )
             await self.chat.say(f"Interwencja #{intent.zgloszenie} zakończona." if result["closed"]
                                 else f"#{intent.zgloszenie} była już zakończona.")
         elif akcja == "odpowiedz":
-            await self.reply(intent.tresc, service=intent.dodaj[0] if len(intent.dodaj) == 1 else None)
+            parsed = rozpoznaj(text, Role.OPER)
+            if parsed.akcja == "odpowiedz" and parsed.tresc:
+                # The model selects the action, but the outgoing sentence is copied
+                # literally from the operator, never from a model paraphrase.
+                body = parsed.tresc
+                service = parsed.dodaj[0] if len(parsed.dodaj) == 1 else None
+            else:
+                body = intent.tresc
+                service = intent.dodaj[0] if len(intent.dodaj) == 1 else None
+            if not body or body.casefold() not in text.casefold():
+                await self.chat.say("Podaj dosłowną treść odpowiedzi, np. „odpowiedz: karetka za 12 minut”.")
+                return
+            await self.reply(body, service=service)
         elif akcja == "nowe":
-            await self.chat.say("To wszystko, co nowego od ostatniej wiadomości.")
+            await self.new_events()
         else:
             await self.chat.say(
-                "Nie rozumiem. Możesz pisać zwyczajnie, np.: „pokaż kolejkę”, „otwórz 3”, "
-                "„3 czerwony straż i pogotowie”, „dodaj policję”, „zatwierdź”, „kto gdzie jedzie”, "
+                "Nie rozumiem. Możesz pisać zwyczajnie, np.: „pokaż kolejkę”, „otwórz <id>”, "
+                "„<id> czerwony straż i pogotowie”, „dodaj policję”, „zatwierdź”, „kto gdzie jedzie”, "
                 "„co z pogotowiem?”.")
 
+    async def new_events(self):
+        """Wait briefly for local-radio delivery, then report only unseen HQ events."""
+        tool = await self.chat.start_tool("🆕 nowe()", kind="fetch")
+        deadline = asyncio.get_running_loop().time() + 5.0
+        try:
+            while True:
+                events = await self.client.request("events", since=self.chat.cursor)
+                if events or asyncio.get_running_loop().time() >= deadline:
+                    break
+                await asyncio.sleep(0.5)
+            if events:
+                self.chat.cursor = events[-1]["id"]
+            summary = event_text(events)
+        except (Exception, asyncio.CancelledError) as exc:
+            await self.chat.finish_tool(tool, "🆕 nowe()", str(exc), ok=False)
+            raise
+        body = (f"🆕 **Nowe w centrali**\n{summary}" if summary else
+                "🆕 Do centrali nie dotarły jeszcze nowe zdarzenia. Nadanie w Węźle nie oznacza potwierdzenia odbioru.")
+        await self.chat.finish_tool(tool, "🆕 nowe()", summary or "Brak nowych zdarzeń w centrali.")
+        await self.chat.say(body)
+
     async def _open_id(self, case_id, *, auto_approve=True):
-        case = await self.client.request("detail", case_id=case_id)
+        case = await self.chat.call_api(self.client, "detail", f"📄 zgloszenie({case_id})",
+                                        detail_text, case_id=case_id)
         self.chat.case_id = case_id
         await self.open(case, auto_approve=auto_approve)
 
@@ -264,6 +330,9 @@ class OperatorChat:
         if intent.priorytet:
             draft.priority = intent.priorytet
         color = COLORS.get(draft.priority, "kolor do wyboru")
+        tool = await self.chat.start_tool("🧭 decyzja()", kind="edit")
+        await self.chat.finish_tool(tool, "🧭 decyzja()",
+                                    f"#{draft.case_id} · {color} · {services_text(draft.services)}")
         if numbered or intent.zatwierdz:
             await self.approve()  # a full decision ("3 czerwony straż") goes straight to the consent dialog
         else:
@@ -271,7 +340,7 @@ class OperatorChat:
                                 "Napisz „zatwierdź”, gdy gotowe.")
 
     async def _question(self, text):
-        board = await self.client.request("board")
+        board = await self.chat.call_api(self.client, "board", "📊 tablica()", board_text)
         fakt = policz(text, board)
         if fakt:  # numbers come from the database, never from the model
             await self.chat.say(fakt)
@@ -292,9 +361,10 @@ class OperatorChat:
         Skracacz + Weryfikator as the node, with a preview and explicit consent."""
         case_id = self.chat.case_id or (self.draft.case_id if self.draft else None)
         if case_id is None:
-            await self.chat.say("Najpierw otwórz zgłoszenie, np. „otwórz 3”.")
+            await self.chat.say("Najpierw otwórz zgłoszenie, np. „otwórz <id>” (numer z kolejki).")
             return
-        case = await self.client.request("detail", case_id=case_id)
+        case = await self.chat.call_api(self.client, "detail", f"📄 zgloszenie({case_id})",
+                                        detail_text, case_id=case_id)
         if not case["services"]:
             await self.chat.say(f"#{case_id} nie ma jeszcze przydziału. Najpierw zatwierdź służby.")
             return
@@ -332,9 +402,12 @@ class OperatorChat:
         if selected is None:
             await self.chat.say("Nie wysłano odpowiedzi.")
             return
-        sent = await self.client.request("reply", case_id=case_id, service=service, token=uuid4().hex,
-                                         text=result.skrot, original=result.wariant == "oryginal",
-                                         stats=packet_stats)
+        sent = await self.chat.call_api(
+            self.client, "reply", f"📡 odpowiedz({case_id})",
+            lambda value: STATUSES[value["status"]], kind="execute",
+            case_id=case_id, service=service, token=uuid4().hex,
+            text=result.skrot, original=result.wariant == "oryginal", stats=packet_stats,
+        )
         await self.chat.say(f"Odpowiedź do #{case_id} ({NAMES[service]}) · {STATUSES[sent['status']]}.")
 
 
@@ -353,20 +426,25 @@ class HeadquartersAgent:
         self.role, self.client, self.agent = role, client, agent
         self.conn = None
         self.sessions = {}
+        self.notices_supported = False
+        self.watch_tasks = {}
 
     def on_connect(self, conn):
         self.conn = conn
 
-    async def initialize(self, protocol_version, **_):
+    async def initialize(self, protocol_version, client_capabilities=None, **_):
+        session = getattr(client_capabilities, "session", None)
+        self.notices_supported = getattr(session, "notices", None) is not None
         return InitializeResponse(
             protocol_version=PROTOCOL_VERSION, agent_capabilities=AgentCapabilities(load_session=False),
-            agent_info=Implementation(name=f"sedno-{self.role.lower()}", title=f"SEDNO {"Operator"}",
+            agent_info=Implementation(name=f"sedno-{self.role.lower()}", title="SEDNO Dyspozytor",
                                       version="0.1"),
         )
 
     async def new_session(self, cwd, **_):
         session_id = uuid4().hex
         chat = Chat(self.conn, session_id)
+        chat.notices_supported = self.notices_supported
         controller = OperatorChat(chat, self.client, self.agent)
         commands = {**COMMANDS, **OPERATOR_COMMANDS}
         self.sessions[session_id] = chat, controller
@@ -376,7 +454,41 @@ class HeadquartersAgent:
                                 for name, description in commands.items()],
         )
         asyncio.get_running_loop().call_soon(lambda: asyncio.create_task(chat.update(update)))
+        self.watch_tasks[session_id] = asyncio.create_task(self._watch_new_cases(chat))
         return NewSessionResponse(session_id=session_id)
+
+    async def _watch_new_cases(self, chat):
+        """Poll the local DB API and announce arrivals without a user prompt."""
+        try:
+            initialized = False
+            while True:
+                try:
+                    if not initialized:
+                        # Reconnect: announce pending cases, not the whole historical log.
+                        events = await self.client.request("events", since=0)
+                        queue = await self.client.request("queue")
+                        chat.watch_cursor = events[-1]["id"] if events else 0
+                        initialized = True
+                        for case in queue:
+                            if case["priority"] is None:
+                                await chat.notify(f"🆕 Zgłoszenie #{case['id']}",
+                                                  f"{case['text']}\nOtwórz: /zgloszenie {case['id']}")
+                                chat.announced_cases.add(case["id"])
+                    events = await self.client.request("events", since=chat.watch_cursor)
+                    for event in events:
+                        if event["kind"] == "received" and event["case_id"] not in chat.announced_cases:
+                            case = await self.client.request("detail", case_id=event["case_id"])
+                            await chat.notify(f"🆕 Zgłoszenie #{case['id']}",
+                                              f"{case['text']}\nOtwórz: /zgloszenie {case['id']}")
+                            chat.announced_cases.add(case["id"])
+                        chat.watch_cursor = event["id"]
+                except (HQError, OSError):
+                    LOG.warning("API centrali niedostępne dla powiadomień; ponawiam", exc_info=True)
+                await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOG.exception("Automatyczne powiadomienia centrali przerwane")
 
     async def authenticate(self, method_id, **_):
         return None
@@ -410,33 +522,38 @@ class HeadquartersAgent:
         parts = text.split(maxsplit=1)
         command = parts[0][1:].casefold() if text.startswith("/") else ""
         rest = parts[1] if len(parts) == 2 else ""
-        events = await self.client.request("events", since=chat.cursor)
-        if events:
-            chat.cursor = events[-1]["id"]
-        summary = event_text(events)
-        if summary:
-            await chat.say(f"🆕 **Nowe od ostatniej wiadomości**\n{summary}")
-        if command == "nowe":
-            if not summary:
-                await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
-        elif command == "kolejka":
-            await chat.say(queue_text(await self.client.request("queue")))
+        if command == "kolejka":
+            queue = await chat.call_api(self.client, "queue", "📋 kolejka()", queue_text)
+            await chat.say(queue_text(queue))
         elif command == "tablica":
-            await chat.say(board_text(await self.client.request("board")))
+            board = await chat.call_api(self.client, "board", "📊 tablica()", board_text)
+            await chat.say(board_text(board))
         elif command == "zgloszenie" and rest:
             case_id = int(rest.removeprefix("#"))
-            case = await self.client.request("detail", case_id=case_id)
+            case = await chat.call_api(self.client, "detail", f"📄 zgloszenie({case_id})",
+                                       detail_text, case_id=case_id)
             chat.case_id = case_id
             await controller.open(case)
+        elif command == "nowe":
+            await controller.new_events()
         elif command:
             await controller.handle(command, rest.split())
         elif not text:
-            await chat.say("Napisz np. „pokaż kolejkę” albo „otwórz 3”.")
-        elif rozpoznaj(text).akcja == "nowe":
-            if not summary:
-                await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
+            await chat.say("Napisz np. „pokaż kolejkę” albo „otwórz <id>” (numer z kolejki).")
         else:
-            await controller.converse(text)
+            await self._route_with_model(chat, controller, text)
+
+    async def _route_with_model(self, chat, controller, text):
+        """Let the LLM choose an action from a constrained tool schema."""
+        step = await chat.start_tool("🤖 LLM wybiera narzędzie")
+        try:
+            intent = z_modelu(await self.agent.intent(text))
+        except LLMError as exc:
+            await chat.finish_tool(step, "🤖 LLM wybiera narzędzie", str(exc), ok=False)
+            intent = None
+        else:
+            await chat.finish_tool(step, "🤖 LLM wybiera narzędzie", intent.akcja)
+        await controller.converse(text, intent=intent)
 
 async def main():
     # The Windows ACP transport writes through sys.stdout on every update.

@@ -47,6 +47,15 @@ def test_one_sentence_decision_board_and_question(tmp_path, ac_model):
         sid = (await op.new_session(str(ROOT))).session_id
         await _say(op, sid, "pokaż kolejkę")
         assert "#1" in air.text() and "Do decyzji" in air.text()
+        calls = [u for u in air.updates if getattr(u, "session_update", "") == "tool_call"
+                 and getattr(u, "title", "") == "📋 kolejka()"]
+        assert len(calls) == 1 and calls[0].kind == "fetch"
+        results = [u for u in air.updates if getattr(u, "tool_call_id", None) == calls[0].tool_call_id
+                   and getattr(u, "status", None) == "completed"]
+        assert len(results) == 1 and "#1" in results[0].content[0].content.text
+        await _say(op, sid, "/kolejka")
+        assert len([u for u in air.updates if getattr(u, "session_update", "") == "tool_call"
+                    and getattr(u, "title", "") == "📋 kolejka()"]) == 2
         await _say(op, sid, "1 czerwony straż i pogotowie")
         assert air.permissions and air.permissions[0][0].option_id == Priority.RED
         assert hq.queue(Role.PRM)[0]["priority"] == Priority.RED and hq.queue(Role.PSP)
@@ -74,5 +83,68 @@ def test_draft_edits_without_number_wait_for_approval(tmp_path, ac_model):
         await _say(op, sid, "zatwierdź")
         assert air.permissions[1][0].option_id == Priority.YELLOW
         assert hq.queue(Role.POL) and not hq.queue(Role.PSP)
+
+    asyncio.run(scenario())
+
+
+def test_model_routes_free_form_queue_and_new_events(tmp_path, ac_model):
+    hq = _setup(tmp_path)
+
+    model_calls = []
+
+    class RoutingModel(FakeModel):
+        async def __call__(self, system, user, schema, *, name="llm", model=None):
+            if name == "operator_intencja":
+                model_calls.append(user)
+                action = "nowe" if "nowe zdarzenia" in user else "kolejka"
+                return {"akcja": action, "zgloszenie": 0, "priorytet": "", "dodaj": [],
+                        "usun": [], "tresc": ""}, 0.1
+            return await super().__call__(system, user, schema, name=name, model=model)
+
+    async def scenario():
+        air = FakeAir()
+        operator = HeadquartersAgent(Role.OPER, LocalClient(hq, Role.OPER), OperatorAgent(RoutingModel()))
+        operator.on_connect(air)
+        sid = (await operator.new_session(str(ROOT))).session_id
+        await _say(operator, sid, "Pokaż mi, jakie sprawy mamy teraz na liście.")
+        # A queue request presents one current row, not the two historical events as well.
+        assert air.text().count("#1") == 1
+        assert any(getattr(u, "title", "") == "📋 kolejka()" for u in air.updates)
+        await _say(operator, sid, "Czy są nowe zdarzenia?")
+        assert "#1 · nowe zgłoszenie" in air.text()
+        assert any(getattr(u, "title", "") == "🆕 nowe()" for u in air.updates)
+        choices = [u for u in air.updates if getattr(u, "title", "") == "🤖 LLM wybiera narzędzie"
+                   and getattr(u, "status", None) == "completed"]
+        assert [u.content[0].content.text for u in choices] == ["kolejka", "nowe"]
+        assert len(model_calls) == 2
+
+    asyncio.run(scenario())
+
+
+def test_model_cannot_rewrite_operator_reply(tmp_path, ac_model):
+    hq = _setup(tmp_path)
+
+    class ReplyModel(FakeModel):
+        async def __call__(self, system, user, schema, *, name="llm", model=None):
+            if name == "operator_intencja":
+                return {"akcja": "odpowiedz", "zgloszenie": 1, "priorytet": "zielony",
+                        "dodaj": ["PSP", "PRM"], "usun": [],
+                        "tresc": "Karetka i straż będą za 5 minut"}, 0.1
+            return await super().__call__(system, user, schema, name=name, model=model)
+
+    async def scenario():
+        air = FakeAir()
+        operator = HeadquartersAgent(Role.OPER, LocalClient(hq, Role.OPER), OperatorAgent(ReplyModel()))
+        operator.on_connect(air)
+        sid = (await operator.new_session(str(ROOT))).session_id
+        _, controller = operator.sessions[sid]
+        seen = []
+
+        async def capture(text, *, service=None):
+            seen.append((text, service))
+
+        controller.reply = capture
+        await _say(operator, sid, "odpowiedz jako pogotowie: karetka za 12 minut")
+        assert seen == [("karetka za 12 minut", Role.PRM)]
 
     asyncio.run(scenario())

@@ -62,9 +62,10 @@ class OperatorAgent:
             result["place"] = place
         return result, elapsed
 
-    async def intent(self, text: str, context: str) -> dict:
-        """What the operator wants, for sentences the fast rules did not catch."""
-        data, _ = await self.ask(INTENT_PROMPT, f"Sytuacja:\n{context}\n\nOperator: {text}", INTENT_SCHEMA,
+    async def intent(self, text: str) -> dict:
+        """Choose the headquarters action from the operator's free-form request."""
+        data, _ = await self.ask(INTENT_PROMPT + "\nZwróć wyłącznie JSON.",
+                                 text, INTENT_SCHEMA,
                                  name="operator_intencja")
         return data
 
@@ -80,20 +81,22 @@ INTENT_SCHEMA = {
     "type": "object",
     "properties": {
         "akcja": {"type": "string", "enum": ["kolejka", "tablica", "otworz", "decyzja", "zatwierdz", "nowe",
-                                             "statystyki", "pytanie", "nieznane"]},
+                                             "statystyki", "pytanie", "odpowiedz", "zakoncz", "nieznane"]},
         "zgloszenie": {"type": "integer"},
         "priorytet": {"type": "string", "enum": ["", *list(Priority)]},
         "dodaj": {"type": "array", "items": {"type": "string", "enum": list(SERVICES)}},
         "usun": {"type": "array", "items": {"type": "string", "enum": list(SERVICES)}},
+        "tresc": {"type": "string"},
     },
-    "required": ["akcja", "zgloszenie", "priorytet", "dodaj", "usun"],
+    "required": ["akcja", "zgloszenie", "priorytet", "dodaj", "usun", "tresc"],
 }
-INTENT_PROMPT = """Jesteś asystentem operatora centrali ratunkowej. Rozpoznaj, czego chce operator.
-Akcje: "kolejka" (lista zgłoszeń), "tablica" (kto gdzie jedzie, stan służb), "otworz" (otwórz zgłoszenie o
-numerze), "decyzja" (operator ustala priorytet lub służby), "zatwierdz" (potwierdza przydział), "nowe" (co
-nowego), "statystyki", "pytanie" (pyta o sytuację, np. ile czeka, gdzie jedzie straż), "nieznane".
-PSP = straż, PRM = pogotowie / karetka, POL = policja. Kolory: czerwony, żółty, zielony.
-"zgloszenie": numer zgłoszenia albo 0, gdy nie podano. Nie zgaduj numerów. Zwróć tylko JSON."""
+INTENT_PROMPT = """Wybierz narzędzie dyspozytora, nie odpowiadaj na prośbę. `otworz` oznacza JEDNO zgłoszenie
+o podanym ID: „pokaż 2 zgłoszenie”, „pokaż zgłoszenie nr 2”, „co z #2?” → otworz, zgloszenie=2.
+`kolejka` oznacza listę zgłoszeń bez konkretnego ID. `nowe` oznacza pytanie, czy dotarło coś nowego.
+`tablica`/`statystyki` to stan służb; `decyzja` zmienia kolor lub służby; `zatwierdz` potwierdza;
+`odpowiedz` wysyła tekst do Węzła; `zakoncz` zamyka; `pytanie` to inne pytanie; `nieznane` gdy brak akcji.
+PSP=straż, PRM=pogotowie, POL=policja. Nie zgaduj ID ani faktów. Dla odczytu ustaw priorytet="",
+dodaj=[], usun=[], tresc="". Przy `odpowiedz` kopiuj treść dosłownie, bez przeredagowania."""
 ANSWER_PROMPT = """Jesteś asystentem operatora centrali ratunkowej. Odpowiedz krótko po polsku (1-3 zdania)
 na pytanie operatora, korzystając WYŁĄCZNIE z tablicy sytuacji.
 - Zacznij od numeru zgłoszenia (#3), którego dotyczy pytanie.

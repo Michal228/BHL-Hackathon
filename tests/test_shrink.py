@@ -58,6 +58,7 @@ def test_round_two_gets_missing_facts(monkeypatch):
     assert w.runda == 2 and w.wariant == "krotki"
     second = [u for n, u in calls if n == "skracacz"][1]
     assert "seniorka na wózku" in second
+    assert "pomocy jesteśmy" not in second
     assert "minimalny" in w.odrzucone and "zwiezly_r2" in w.odrzucone
 
 
@@ -131,12 +132,12 @@ def test_fact_literally_present():
     assert not shrink.fakt_doslownie_w_skrocie("w środku nikogo nie ma", "ktoś w środku")
 
 
-def test_literal_presence_overrides_strict_model(monkeypatch):
+def test_literal_presence_does_not_override_verifier(monkeypatch):
     async def ask_json(system, user, schema, *, name="llm", model=None):
         return {"oceny": [{"nr": 1, "fragment": "wzyscy", "ocena": "zmieniony"}], "dodane": []}, 0.0
     monkeypatch.setattr(llm, "ask_json", ask_json)
     oceny, _, _ = asyncio.run(shrink.porownaj(["mieszkańcy już wyszli"], "mieszkanci wyszli wszyscy", "x"))
-    assert oceny[0]["ocena"] == "zachowany" and oceny[0]["fragment"] == "mieszkanci wyszli"
+    assert oceny[0]["ocena"] == "zmieniony"
 
 
 def test_one_quote_cannot_prove_two_facts():
@@ -269,6 +270,28 @@ def test_required_address():
     assert shrink.brakujace_wymagane(["miejsce: politechnika warszawska"]) == []  # no number: not blocking
 
 
+def test_uncertain_spoken_address_is_not_missing():
+    from sedno.agents.shortening.facts import analyze_facts
+
+    original = "Pali się na ulicy, chyba Kwadratowej 5."
+    data = {"miejsce": "chyba Kwadratowej 5", "fakty": [
+        {"fakt": "ogień na ulicy", "rodzaj": "ratunkowy", "waga": "kluczowy"},
+    ], "dopytaj": ["Czy możesz potwierdzić ulicę?"]}
+    facts, _, questions, _ = analyze_facts(data, original)
+    assert facts[0] == "miejsce: chyba Kwadratowej 5"
+    assert shrink.brakujace_wymagane(facts) == []
+    assert questions == ["Czy możesz potwierdzić ulicę?"]
+
+    invented = {**data, "miejsce": "Słonecznej 99"}
+    facts, _, _, _ = analyze_facts(invented, original)
+    assert shrink.brakujace_wymagane(facts) == ["adres"]
+
+    repeated = "Pali się na ulicy Kwadratowej 5, tak, Kwadratowej 5."
+    copied_uncertainty = {**data, "miejsce": "chyba Kwadratowej 5"}
+    facts, _, _, _ = analyze_facts(copied_uncertainty, repeated)
+    assert facts[0] == "miejsce: Kwadratowej 5"
+
+
 def test_answer_is_merged_into_the_call():
     assert shrink.uzupelnij("złamałem nogę", {"adres": "Hoża 8"}) == "złamałem nogę. Adres: Hoża 8."
     assert shrink.uzupelnij("złamałem nogę", {"adres": "  "}) == "złamałem nogę"
@@ -287,6 +310,8 @@ def test_keeps_passing_first_round_variant_if_noise_cleanup_fails(monkeypatch):
                 assert fact in user
                 return {"minimalny": "piwnica"}, 0.1
             return {"minimalny": "tamka 12 gra komputerowa"}, 0.1
+        if 'Skrót: "tamka 12 gra komputerowa"' in user:
+            return {"oceny": [{"nr": 1, "fragment": "tamka 12", "ocena": "zachowany"}], "dodane": []}, 0.1
         return {"oceny": [], "dodane": []}, 0.1
 
     monkeypatch.setattr(llm, "ask_json", ask_json)

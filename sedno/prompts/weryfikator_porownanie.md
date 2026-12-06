@@ -11,6 +11,8 @@ Dla każdego faktu (po numerze):
      "kobieta w ciąży", "uwięzieni" = "nie mogą wyjść", "seniorka" = "starsza pani",
      "p3" = "trzecie piętro", "nikt nie ranny" = "nikt nie jest ranny", "m40" = "mężczyzna 40 lat",
      "chyba zemdlał" = "prawdopodobnie zemdlał" = "nie wiadomo czy zemdlał".
+     Jeśli skrót dosłownie powtarza fakt, także z niezrozumiałą literówką (np. "pali się strta"),
+     oceń go jako "zachowany"; nie zgaduj, co oznacza literówka.
    - "zmieniony": TYLKO gdy fragment mówi coś innego: inna liczba, przybliżenie zamienione na dokładną liczbę
      ("kilkunastu" → "12"), przekręcona nazwa ulicy lub inny numer domu, zgubiona negacja
      ("nikogo nie ma" → "ktoś jest"), zgubiona niepewność ("chyba oddycha" → "oddycha").
@@ -19,6 +21,12 @@ Dla każdego faktu (po numerze):
 
 "dodane": informacje ze SKRÓTU, których NIE MA w ORYGINALE (np. zmyślona diagnoza, liczba, której
 nie było). Wszystko, co jest w oryginale, NIE jest dodane. Zwykle ta lista jest pusta.
+Jeśli oryginał podaje nawet NIEPEWNY adres, a skrót mówi "adres nieznany", to jest sprzeczność:
+oceń fakt miejsca jako "zmieniony" i wpisz "adres nieznany" do "dodane". Same wspólne słowa
+nie wystarczą do oceny "zachowany", gdy skrót zmienia, czego dotyczy "chyba".
+Jeśli adres w skrócie jest dosłownie taki sam jak w fakcie, zachowuje miejsce nawet wtedy, gdy
+pisownia wygląda na błędną. "konstruktorsjiej 111" to ten sam adres co "miejsce: konstruktorsjiej 111".
+Okrzyk "SZYYYBKO" nie oznacza "szczytowa" ani żadnego dodatkowego faktu.
 
 Przykład
 ORYGINAŁ: "dzwonię z Marszałkowskiej 3 bo na Hożej 8 na drugim piętrze starszy pan upadł i nie może wstać chyba złamał nogę drzwi są zamknięte"

@@ -12,6 +12,8 @@ Zasady:
 - Usuń: emocje, powtórzenia, puste prośby, opisy dojścia, słowa bez informacji oraz wszystko, co nie
   pomaga ratownikom (rozrywka, filmy, gry, internet do zabawy, narzekania). Brak prądu, wody lub
   łączności zostaw, jeśli wpływa na zagrożenie (respirator, winda, ogrzewanie).
+- Przedłużone okrzyki typu "SZYYYBKO SZYBKoooo" oznaczają tylko prośbę o pośpiech: usuń je.
+  Nie zamieniaj ich na nazwy miejsc ani nowe fakty. Nieczytelne nazwy ulic przepisz dosłownie.
 - Zamieniaj długie wyrażenia na krótsze o tym samym znaczeniu ("kobieta w ciąży" → "ciężarna",
   "nie mogą się wydostać" → "uwięzieni", "starsza pani" → "seniorka").
 - Dokładne liczby zapisuj cyframi ("dwa" → "2", "trzecie piętro" → "3 piętro"). Słowa przybliżone

@@ -1,8 +1,8 @@
-"""Natural-language input for the headquarters chats: fast rules first, the model only as a fallback.
+"""Deterministic fallback for headquarters chat when the local model is unavailable.
 
 "3 czerwony straż i pogotowie" -> open #3, red, PSP+PRM, ask for approval
 "dodaj policję" / "bez policji" / "zatwierdź" / "co nowego" / "kto gdzie jedzie" ...
-Slash commands keep working as shortcuts; these rules make them unnecessary.
+The normal Air route asks the model to choose an action from a constrained schema.
 """
 from __future__ import annotations
 
@@ -131,9 +131,9 @@ def z_modelu(data: dict) -> Intencja:
     except ValueError:
         color = None
     nr = data.get("zgloszenie")
-    return Intencja(akcja=str(data.get("akcja") or "nieznane"), zgloszenie=nr if isinstance(nr, int) and nr > 0 else None,
+    return Intencja(akcja=str(data.get("akcja") or "nieznane"), zgloszenie=nr if type(nr) is int and nr > 0 else None,
                     priorytet=color, dodaj=roles(data.get("dodaj")), usun=roles(data.get("usun")),
-                    zatwierdz=data.get("akcja") == "zatwierdz")
+                    zatwierdz=data.get("akcja") == "zatwierdz", tresc=str(data.get("tresc") or ""))
 
 
 def policz(text: str, board: dict) -> str | None:

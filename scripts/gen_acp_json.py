@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = {
     "SEDNO Węzeł": None,
-    "SEDNO Operator": "OPER",
+    "SEDNO Dyspozytor": "OPER",
 }
 
 
@@ -33,7 +33,7 @@ def generate(python: Path) -> dict:
                 env[key] = str(Path(value).absolute()) if key in ("SEDNO_CONFIG", "SEDNO_VAR") else value
         agents[name] = {
             "command": executable,
-            "args": ["-m", "sedno.hq.acp_server" if role else "sedno.hq.node_launcher"],
+            "args": ["-m", "sedno.hq.air_launcher" if role else "sedno.hq.node_launcher"],
             "env": env,
             "use_idea_mcp": False,
             "use_custom_mcp": False,

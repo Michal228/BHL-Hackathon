@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import socket
 import sys
 from contextlib import AsyncExitStack
 from hashlib import sha256
@@ -13,7 +14,8 @@ from threading import Thread
 import yaml
 import pytest
 from acp import spawn_agent_process
-from acp.schema import AllowedOutcome, DeniedOutcome, RequestPermissionResponse, TextContentBlock
+from acp.schema import (AllowedOutcome, ClientCapabilities, ClientSessionCapabilities, DeniedOutcome,
+                        NoticeCapabilities, RequestPermissionResponse, TextContentBlock)
 
 from sedno.agents.operator import OperatorAgent
 from sedno.agents.shrink import WynikSkrotu
@@ -134,23 +136,38 @@ def test_operator_can_dispatch_without_model(tmp_path, ac_model):
     asyncio.run(scenario())
 
 
-def test_air_configuration_and_stdio():
-    agents = json.loads(json.dumps(generate(Path(sys.executable))))["agent_servers"]
-    assert set(agents) == {"SEDNO Węzeł", "SEDNO Operator"}  # one help point, one operator
-    assert agents["SEDNO Węzeł"]["args"] == ["-m", "sedno.hq.node_launcher"]
+def test_new_case_is_pushed_without_prompt(tmp_path, ac_model):
+    node, link = MemoryLink.pair()
+    hq = Headquarters(Database(tmp_path / "hq.sqlite3"), link)
+    hq.start()
 
     async def scenario():
-        for name in ("SEDNO Operator",):
-            air = FakeAir()
-            entry = agents[name]
-            async with spawn_agent_process(air, entry["command"], *entry["args"], cwd=str(ROOT),
-                                           env={**os.environ, **entry["env"]}) as (conn, process):
-                initialized = await asyncio.wait_for(conn.initialize(protocol_version=1), timeout=10)
-                assert initialized.agent_info.title == name
-                session = await asyncio.wait_for(conn.new_session(cwd=str(ROOT), mcp_servers=[]), timeout=10)
-                assert session.session_id
+        air = FakeAir()
+        operator = HeadquartersAgent(Role.OPER, LocalClient(hq, Role.OPER), OperatorAgent())
+        operator.on_connect(air)
+        await operator.initialize(1, client_capabilities=ClientCapabilities(
+            session=ClientSessionCapabilities(notices=NoticeCapabilities())))
+        sid = (await operator.new_session(str(ROOT))).session_id
+        await asyncio.sleep(0.05)  # let the watcher establish its cursor
+        node.submit(Wiadomosc(Typ.ZGL, 1, 21, "Tamka 12, autobus w wodzie"))
+        async with asyncio.timeout(3):
+            while not any(getattr(u, "session_update", "") == "notice" for u in air.updates):
+                await asyncio.sleep(0.02)
+        notices = [u for u in air.updates if getattr(u, "session_update", "") == "notice"]
+        assert len(notices) == 1
+        assert "Tamka 12" in notices[0].description
+        await turn(operator, sid, "/nowe")
+        assert "#1 · nowe zgłoszenie" in air.text()  # event remains available to the next turn
 
     asyncio.run(scenario())
+
+
+def test_air_configuration_and_stdio():
+    agents = json.loads(json.dumps(generate(Path(sys.executable))))["agent_servers"]
+    assert set(agents) == {"SEDNO Węzeł", "SEDNO Dyspozytor"}
+    assert agents["SEDNO Węzeł"]["args"] == ["-m", "sedno.hq.node_launcher"]
+    assert agents["SEDNO Dyspozytor"]["args"] == ["-m", "sedno.hq.air_launcher"]
+    # Process startup and JSON-RPC are exercised with isolated ports below.
 
 
 class DemoOllama(BaseHTTPRequestHandler):
@@ -217,7 +234,10 @@ def test_generated_node_launcher_and_hq_acp_round_trip(tmp_path, ac_model, monke
                             return air.text()
 
                         node = await connect("SEDNO Węzeł", "wyslij")
-                        operator = await connect("SEDNO Operator", Priority.YELLOW, "send")
+                        # This fixture already runs ether and HQ; exercise the ACP
+                        # server directly rather than starting duplicate services.
+                        agents["SEDNO Dyspozytor"]["args"] = ["-m", "sedno.hq.acp_server"]
+                        operator = await connect("SEDNO Dyspozytor", Priority.YELLOW, "send")
                         assert "Wysłano zgłoszenie" in await send(node, "Przykładowe zgłoszenie na Tamce 12")
                         async with asyncio.timeout(15):
                             while not hq.queue(Role.OPER):
@@ -238,3 +258,62 @@ def test_generated_node_launcher_and_hq_acp_round_trip(tmp_path, ac_model, monke
                     ollama.shutdown()
                     for thread in threads:
                         thread.join()
+
+
+def test_two_air_entries_bootstrap_and_push(tmp_path, ac_model, monkeypatch):
+    def unused_port(kind):
+        with socket.socket(socket.AF_INET, kind) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return sock.getsockname()[1]
+
+    node_port, hq_port = unused_port(socket.SOCK_DGRAM), unused_port(socket.SOCK_DGRAM)
+    mode_port, api_port = unused_port(socket.SOCK_STREAM), unused_port(socket.SOCK_STREAM)
+    with ThreadingHTTPServer(("127.0.0.1", 0), DemoOllama) as ollama:
+        config_path = tmp_path / "config.yaml"
+        config_path.write_text(yaml.safe_dump({
+            **config(), "ollama": f"http://127.0.0.1:{ollama.server_port}",
+            "ac_model": str(ac_model), "ac_model_sha": sha256(ac_model.read_bytes()).hexdigest(),
+            "sztab_api": f"127.0.0.1:{api_port}",
+            "eter": {"port_wezel": node_port, "port_sztab": hq_port, "http": mode_port, "tryb": "dobry"},
+        }), encoding="utf-8")
+        monkeypatch.setenv("SEDNO_CONFIG", str(config_path))
+        monkeypatch.setenv("SEDNO_VAR", str(tmp_path))
+        agents = generate(Path(sys.executable))["agent_servers"]
+        thread = Thread(target=ollama.serve_forever)
+        thread.start()
+
+        async def scenario():
+            async with AsyncExitStack() as stack:
+                async def connect(name, *choices):
+                    air = FakeAir(*choices)
+                    entry = agents[name]
+                    conn, _ = await stack.enter_async_context(spawn_agent_process(
+                        air, entry["command"], *entry["args"], cwd=str(ROOT),
+                        env={**os.environ, **entry["env"]},
+                    ))
+                    await asyncio.wait_for(conn.initialize(
+                        protocol_version=1, client_capabilities=ClientCapabilities(
+                            session=ClientSessionCapabilities(notices=NoticeCapabilities()))), timeout=12)
+                    session = await asyncio.wait_for(conn.new_session(cwd=str(ROOT), mcp_servers=[]), timeout=12)
+                    return air, conn, session.session_id
+
+                operator = await connect("SEDNO Dyspozytor", Priority.RED, "send")
+                node = await connect("SEDNO Węzeł", "wyslij")
+                await asyncio.wait_for(turn(node[1], node[2], "Autobus w wodzie, Tamka 12"), timeout=20)
+                async with asyncio.timeout(5):
+                    while not any(getattr(u, "session_update", "") == "notice" for u in operator[0].updates):
+                        await asyncio.sleep(0.05)
+                assert "Autobus w wodzie" in operator[0].updates[-1].description
+                await asyncio.wait_for(turn(operator[1], operator[2], "/zgloszenie 1"), timeout=20)
+                await asyncio.wait_for(turn(operator[1], operator[2], "odpowiedz: Karetka za 12 minut"), timeout=20)
+                async with asyncio.timeout(5):
+                    while not any(getattr(u, "session_update", "") == "notice" for u in node[0].updates):
+                        await asyncio.sleep(0.05)
+                assert "Karetka za 12 minut" in next(
+                    u.description for u in node[0].updates if getattr(u, "session_update", "") == "notice")
+
+        try:
+            asyncio.run(scenario())
+        finally:
+            ollama.shutdown()
+            thread.join()

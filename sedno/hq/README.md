@@ -4,13 +4,11 @@
 
 W katalogu repozytorium użyj interpretera z zależnościami projektu. Jeśli model Ollamy ma inną nazwę niż w konfiguracji, ustaw `SEDNO_MODEL` przed wygenerowaniem wpisów Air.
 
-1. Uruchom `python -m sedno.sim.eter --mode dobry`.
-2. W drugim terminalu uruchom `python -m sedno.hq.daemon`.
-3. Uruchom `python scripts/gen_acp_json.py`. Generator wybiera repozytoryjne `.venv/bin/python` (na Windows `.venv/Scripts/python.exe`), jeśli istnieje; `--python` pozwala wskazać inny interpreter. W Air otwórz **Manage Agents → Edit acp.json**, dopisz wygenerowane wpisy do `agent_servers` i zrestartuj IDE.
-4. Otwórz **SEDNO Węzeł**, wpisz zgłoszenie z adresem i zatwierdź nadanie.
-5. W **SEDNO Operator** pisz zwyczajnie: „pokaż kolejkę”, „otwórz 1” (propozycja agenta i okno zgody) albo
+1. Uruchom `python scripts/gen_acp_json.py`. Generator wybiera repozytoryjne `.venv/bin/python` (na Windows `.venv/Scripts/python.exe`), jeśli istnieje; `--python` pozwala wskazać inny interpreter. W Air otwórz **Manage Agents → Edit acp.json**, dopisz wygenerowane wpisy do `agent_servers` i zrestartuj IDE.
+2. Otwórz **SEDNO Dyspozytor** (uruchamia lokalny eter i API centrali), potem **SEDNO Węzeł**, wpisz zgłoszenie z adresem i zatwierdź nadanie.
+3. W **SEDNO Dyspozytor** pisz zwyczajnie: „pokaż kolejkę”, „otwórz 1” (propozycja agenta i okno zgody) albo
    od razu „1 czerwony straż i pogotowie”, potem „kto gdzie jedzie” i „odpowiedz jako pogotowie: karetka za
-   10 minut”. Odpowiedź pojawi się na węźle (blok 🆕 albo `/odpowiedzi`). Tryb `lora` eteru pokazuje pracę z
+   10 minut”. Odpowiedź pojawi się na węźle automatycznie (także pod `/odpowiedzi`). Tryb `lora` eteru pokazuje pracę z
    opóźnieniami i stratami.
 
 Przy niedostępnej Ollamie operator wybiera służby poleceniem `/sluzby` i kolor poleceniem `/priorytet <id> <kolor>`. Skracacz odpowiedzi może wtedy przygotować do zatwierdzenia oryginał. Po restarcie centrali zgłoszenia i przydziały pozostają w bazie. Centrala oznacza rozpoczęte, niepotwierdzone wysyłki jako niepotwierdzone i czeka na decyzję dyspozytora.
@@ -27,17 +25,28 @@ python -m pytest -q tests/test_hq.py tests/test_hq_acp.py
 
 ## Jeden operator
 
-Centrala ma jednego agenta: **SEDNO Operator** (`sedno.hq.acp_server`). Operator zarządza wszystkim:
+Centrala ma jednego agenta: **SEDNO Dyspozytor** (`sedno.hq.air_launcher`). Dyspozytor zarządza wszystkim:
 kolejką, propozycją Agenta Operatora (priorytet, służby, miejsce), zatwierdzeniem, tablicą sytuacji i
 odpowiedziami do węzła. Straż, Pogotowie i Policja są celami przydziału w bazie, a nie osobnymi agentami.
 Operator odpowiada węzłowi w imieniu przydzielonej służby („odpowiedz jako pogotowie: …”), a odpowiedź
 przechodzi przez ten sam Skracacz i Weryfikator co wezwanie. W Air są więc tylko dwa wpisy:
-`SEDNO Węzeł` i `SEDNO Operator` (`python scripts/gen_acp_json.py`).
+`SEDNO Węzeł` i `SEDNO Dyspozytor` (`python scripts/gen_acp_json.py`).
 
 ## Rozmowa zamiast poleceń
 
 Z każdą rolą można pisać zwykłymi zdaniami. Polecenia ze slashem zostają jako skróty.
-Najpierw działają szybkie reguły (`rozmowa.py`), a model tylko wtedy, gdy reguły nie zrozumieją zdania.
+W Dyspozytorze LLM wybiera akcję z ograniczonej listy narzędzi dla każdej zwykłej wypowiedzi;
+`rozmowa.py` jest awaryjnym parserem na czas niedostępności modelu. Air pokazuje wybór LLM i wykonanie
+narzędzia jako osobne ACP tool calls. Model wybiera działanie, a wynik odczytu pochodzi wyłącznie z bazy.
+Qwen wybiera akcję przez ograniczony schemat JSON przy `think=false`, a serwer wykonuje odpowiadający jej
+tool call ACP. Tekst odpowiedzi do Węzła jest kopiowany
+z wiadomości operatora, więc argument modelu nie może go przeredagować.
+Odczyt kolejki, zgłoszenia i tablicy jest widoczny w Air jako osobny ACP tool call
+(`kolejka()`, `zgloszenie(id)`, `tablica()`). Zatwierdzenie i nadanie odpowiedzi pokazują
+narzędzia wykonujące zapis; decyzja człowieka nadal przechodzi przez okno zgody.
+`/nowe` i pytania typu „czy są nowe zdarzenia?” uruchamiają `nowe()`. Narzędzie czeka kilka sekund na
+dostarczenie ramki LoRa; nadanie przez Węzeł nie oznacza jeszcze odbioru w centrali. Odczyt kolejki nie
+zużywa kursora nowych zdarzeń i pokazuje jeden wiersz na zgłoszenie.
 
 | Operator pisze | Co się dzieje |
 |---|---|

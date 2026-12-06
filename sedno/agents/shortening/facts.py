@@ -152,5 +152,17 @@ def analyze_facts(data: dict, original: str) -> tuple[list[str], list[str], list
                 secondary.add(fact)
 
     facts = usun_duplikaty_niepewnosci(list(dict.fromkeys(facts)))
+    # Repair a place that the model quoted but omitted the "miejsce:" prefix
+    # for. A literal check prevents this repair from inventing an address.
+    place = normalize(data.get("miejsce", ""))
+    if (fold(place).startswith("chyba ") and fold(place) not in fold(original)
+            and not any(fold(marker) in fold(original) for marker in language().niepewnosc_wyrazna)):
+        # The model sometimes copies "chyba" from the prompt example even when
+        # the caller supplied a definite address. Never transmit invented doubt.
+        place = place.split(maxsplit=1)[1]
+    if place and fold(place) != fold(language().nieznane) and fold(place) in fold(original):
+        if not _places(facts):
+            facts.insert(0, f"{language().miejsce}: {place}")
+        missing_address = False
     questions = _follow_up_questions(data.get("dopytaj", []), _location_question(facts, missing_address))
     return facts, noise, questions, secondary.intersection(facts)

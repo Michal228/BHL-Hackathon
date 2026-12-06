@@ -113,11 +113,12 @@ class _ShorteningRun:
 
     async def _generate_variants(
         self, round_number: int, issues: list[str] | None = None, keep: list[str] | None = None,
+        source: str | None = None,
     ) -> tuple[dict[str, str], float]:
         if issues is None:
             variants, elapsed = await self.shorten(self.text)
         else:
-            variants, elapsed = await self.shorten(self.text, issues, keep)
+            variants, elapsed = await self.shorten(source or self.text, issues, keep)
         await _emit(
             self.on_event, krok="skracacz", faza="koniec", runda=round_number, s=elapsed, warianty=variants,
         )
@@ -128,7 +129,11 @@ class _ShorteningRun:
         # If the previous variant passed except for noise, specify exactly what to keep.
         keep = self.facts if self.reserve and self.reserve.round_number == self.round_number - 1 else None
         await _emit(self.on_event, krok="skracacz", faza="start", runda=self.round_number, braki=issues)
-        variants, elapsed = await self._generate_variants(self.round_number, issues, keep)
+        # Round 1 already saw the raw call. Generate repairs from the independent
+        # fact list so panic repetitions and stretched words cannot leak back in.
+        variants, elapsed = await self._generate_variants(
+            self.round_number, issues, keep, source="\n".join(self.facts),
+        )
         self.timings[f"skracacz_r{self.round_number}"] = elapsed
         return variants
 
