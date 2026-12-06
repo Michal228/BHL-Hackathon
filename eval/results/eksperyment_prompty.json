@@ -32,6 +32,14 @@
    "fakty_wzorcowe_zachowane_pct": 72.7,
    "wiadomosci_bez_utraty": "9/20",
    "czas_s_mediana": 14.4
+  },
+  "pl_twoj_prompt": {
+   "skrocone": 16,
+   "redukcja_slow_pct": 32.1,
+   "bajty_utf8_skrot": 103.5,
+   "fakty_wzorcowe_zachowane_pct": 74.2,
+   "wiadomosci_bez_utraty": "8/20",
+   "czas_s_mediana": 15.1
   }
  }
 }
