@@ -38,6 +38,7 @@ class Jezyk:
     negacje_slowa: frozenset[str] = frozenset()      # one-word negations of a state ("nieprzytomny")
     niepewnosc_wyrazna: tuple[str, ...] = ()         # unambiguous uncertainty in a call
     niepewnosc_w_skrocie: tuple[str, ...] = ()       # any of these in a short text keeps it
+    przeczenie_w_znaczeniu: tuple[str, ...] = ()     # stems that mean "cannot / not" ("uwięzieni")
 
 
 PL = Jezyk(
@@ -72,6 +73,8 @@ PL = Jezyk(
                         "nie jestem pew", "wydaje mi się"),
     niepewnosc_w_skrocie=("chyba", "prawdopodobn", "nie wiadomo", "nie wiem", "podobno", "możliwe", "być może",
                           "niepewne", "jakby", "?"),
+    przeczenie_w_znaczeniu=("uwięzi", "uwiezi", "zablokow", "zamknię", "zamknie", "odcię", "odcie", "unieruchom",
+                            "utknę", "utkne", "zagin", "nieprzytom", "zasyp", "przygniec", "przygniot"),
     miejsce="miejsce",
     nieznane="nieznan",
     slowa_adresu=frozenset({"miejsce", "adres", "lokalizacja"}),
@@ -123,6 +126,7 @@ EN = Jezyk(
                         "do not know", "possibly", "apparently", "i guess", "might be"),
     niepewnosc_w_skrocie=("maybe", "probabl", "possibl", "perhaps", "unknown", "unclear", "not sure", "might",
                           "apparently", "?"),
+    przeczenie_w_znaczeniu=("trapped", "stuck", "blocked", "jammed", "locked", "unconscious", "missing", "cut off"),
     miejsce="place",
     nieznane="unknown",
     slowa_adresu=frozenset({"place", "address", "location"}),

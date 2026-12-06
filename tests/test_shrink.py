@@ -272,3 +272,21 @@ def test_required_address():
 def test_answer_is_merged_into_the_call():
     assert shrink.uzupelnij("złamałem nogę", {"adres": "Hoża 8"}) == "złamałem nogę. Adres: Hoża 8."
     assert shrink.uzupelnij("złamałem nogę", {"adres": "  "}) == "złamałem nogę"
+
+
+def test_negation_in_meaning_and_shared_quotes():
+    """Real case (flagship demo call): 'ludzie uwięzieni' = 'ludzie nie mogą wyjść'; 'seniorka na wózku'
+    proves both 'starsza pani' facts."""
+    assert not shrink.zgubiona_negacja("ludzie nie mogą wyjść", "ludzie uwięzieni")
+    assert shrink.zgubiona_negacja("nie mają agregatu", "agregat")
+    assert shrink.zgubiona_negacja("w samochodzie nikogo nie ma", "ktoś w środku")
+    oceny = [{"fakt": "w autobusie starsza pani", "ocena": "zachowany", "fragment": "seniorka na wózku"},
+             {"fakt": "starsza pani na wózku", "ocena": "zachowany", "fragment": "seniorka na wózku"}]
+    shrink.przypisz_dowody(oceny)
+    assert [o["ocena"] for o in oceny] == ["zachowany", "zachowany"]
+
+
+def test_punctuation_does_not_make_a_variant_longer():
+    org = "profesor politechnika warszawska chyba zemdlał mamy wykład programowania"
+    warianty = {"krotki": "politechnika warszawska, profesor chyba zemdlał."}
+    assert shrink.wybierz(warianty, {"krotki": []}, org) == "krotki"

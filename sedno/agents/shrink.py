@@ -192,7 +192,11 @@ def zgubiona_negacja(fakt: str, fragment: str) -> bool:
     """Fact has a negation but the quoted evidence has none (N4). Can only make checks stricter."""
     negacje = {_bez_ogonkow(n) for n in L().negacje}
     neg = lambda s: any(_bez_ogonkow(t) in negacje or _ma_prefiks_negacji(t) for t in _tokens(s))  # noqa: E731
-    return neg(fakt) and not neg(fragment)
+    # words that carry the negation in their meaning: "uwięzieni" = "nie mogą wyjść"
+    przeczace = tuple(_bez_ogonkow(x) for x in L().przeczenie_w_znaczeniu)
+    neg_frag = neg(fragment) or any(_bez_ogonkow(t).startswith(przeczace) for t in _tokens(fragment)) if przeczace \
+        else neg(fragment)
+    return neg(fakt) and not neg_frag
 
 
 async def _emit(on_event: OnEvent, **ev: Any) -> None:
@@ -420,6 +424,8 @@ def przypisz_dowody(oceny: list[dict]) -> None:
         for j, other in enumerate(oceny):
             if j == i or other["ocena"] != "zachowany":
                 continue
+            if _rdzenie(o["fakt"]) & _rdzenie(other["fakt"]):
+                continue  # two facts about the same thing ("starsza pani" / "starsza pani na wózku") may share a quote
             if mine & _rdzenie(other["fragment"]) and mine & _rdzenie(other["fakt"]):
                 o["ocena"], o["fragment"] = "brak", ""
                 break
@@ -449,7 +455,9 @@ def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: st
     """
     ok = [w for w in warianty if w in wyniki and not wyniki[w]]
     if oryginal:
-        ok = [w for w in ok if len(warianty[w]) < len(oryginal) and slowa(warianty[w]) <= slowa(oryginal)]
+        # compare without punctuation: commas and full stops make a short text more readable, not longer
+        dl = lambda t: len(" ".join(_tokens(t)))  # noqa: E731
+        ok = [w for w in ok if dl(warianty[w]) < dl(oryginal) and slowa(warianty[w]) <= slowa(oryginal)]
     if not ok:
         return None
     order = {w: i for i, w in enumerate(WARIANTY)}
