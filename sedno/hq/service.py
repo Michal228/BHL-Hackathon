@@ -195,6 +195,17 @@ class Headquarters:
                     with self.db.transaction(write=True) as repo:
                         self._record_delivery(repo, row, state["status"], row["delivery_id"], state["attempts"])
 
+    def close(self, role, case_id):
+        """The operator ends the intervention: the case leaves the active queue, history stays."""
+        self._operator(role)
+        with self.db.transaction(write=True) as repo:
+            case = self._case(repo, role, case_id)
+            if case.get("closed_at"):
+                return {"closed": False}
+            repo.close(case_id)
+            repo.event(case_id, "closed")
+            return {"closed": True}
+
     def board(self, role):
         """Situation board: who goes where, since when, and what came back. One row per active case."""
         self.refresh_deliveries()
@@ -222,7 +233,10 @@ class Headquarters:
                 })
         order = {None: -1, **{color: i for i, color in enumerate(Priority)}}
         rows.sort(key=lambda r: (order[r["priority"]], r["received_at"], r["id"]))
+        with self.db.transaction() as repo:
+            closed = repo.closed_count()
         return {
+            "closed": closed,
             "cases": rows,
             "waiting_for_decision": sum(r["priority"] is None for r in rows),
             "by_priority": {str(color): sum(r["priority"] == color for r in rows) for color in Priority},

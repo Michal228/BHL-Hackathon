@@ -144,6 +144,8 @@ def event_text(events: list[dict]) -> str:
             summary = f"{COLORS[data['priority']]} · {services_text(data['services'])}"
         elif kind == "transfer":
             summary = f"{NAMES[data['source']]} przekazała sprawę do {NAMES[data['service']]}"
+        elif kind == "closed":
+            summary = "interwencja zakończona"
         elif kind == "reply":
             summary = f"{NAMES[data['service']]} · odpowiedź {STATUSES[data['status']]}"
         else:

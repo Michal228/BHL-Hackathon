@@ -34,6 +34,7 @@ MIGRATIONS = (
     ("events", "at", "REAL"),            # when it happened: waiting and response times
     ("cases", "place", "TEXT"),          # where: extracted by the operator agent
     ("assignments", "assigned_at", "REAL"),
+    ("cases", "closed_at", "REAL"),      # intervention finished: leaves the active queue, stays in history
 )
 
 
@@ -94,13 +95,21 @@ class Repository:
             (wezel, nr, text, original, received_at),
         ).lastrowid
 
-    def cases(self, service):
+    def cases(self, service, *, active_only=True):
         return self._many(
             """SELECT c.* FROM cases c
-               WHERE ? IS NULL OR EXISTS (SELECT 1 FROM assignments a
-                    WHERE a.case_id = c.id AND a.service = ?) ORDER BY c.id""",
-            (service, service),
+               WHERE (? IS NULL OR EXISTS (SELECT 1 FROM assignments a
+                    WHERE a.case_id = c.id AND a.service = ?))
+               AND (? = 0 OR c.closed_at IS NULL) ORDER BY c.id""",
+            (service, service, 1 if active_only else 0),
         )
+
+    def close(self, case_id):
+        self.connection.execute("UPDATE cases SET closed_at = ? WHERE id = ? AND closed_at IS NULL",
+                                (time.time(), case_id))
+
+    def closed_count(self):
+        return self.connection.execute("SELECT count(*) FROM cases WHERE closed_at IS NOT NULL").fetchone()[0]
 
     def assignments(self, case_id):
         return [row[0] for row in self.connection.execute(

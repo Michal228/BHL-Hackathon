@@ -232,6 +232,10 @@ class OperatorChat:
             await self.approve()
         elif akcja == "pytanie":
             await self._question(text)
+        elif akcja == "zakoncz" and intent.zgloszenie:
+            result = await self.client.request("close", case_id=intent.zgloszenie)
+            await self.chat.say(f"Interwencja #{intent.zgloszenie} zakończona." if result["closed"]
+                                else f"#{intent.zgloszenie} była już zakończona.")
         elif akcja == "odpowiedz":
             await self.reply(intent.tresc, service=intent.dodaj[0] if len(intent.dodaj) == 1 else None)
         elif akcja == "nowe":

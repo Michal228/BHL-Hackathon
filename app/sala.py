@@ -46,8 +46,32 @@ st.set_page_config(page_title="SEDNO · 112 bez zasięgu", page_icon=":material/
 st.html("""<style>
 .st-key-telefon { max-width: 370px; margin: 0 auto; padding: 14px 14px 16px; border-radius: 44px;
   background: #050506; border: 9px solid #26262b; box-shadow: 0 0 0 1px #3b3b42, 0 28px 70px rgba(0,0,0,.6); }
+.st-key-op_historia:focus, .st-key-tel_historia:focus { outline: 1px solid #3b3b42; border-radius: 10px; }
 .st-key-notch { width: 120px; height: 24px; margin: -6px auto 2px; border-radius: 0 0 16px 16px; background: #26262b; }
 </style>""")
+
+# Chat windows take focus on click, so arrow keys scroll them, and they follow the newest message.
+st.html("""<script>
+(function () {
+  const fix = () => document.querySelectorAll('.st-key-op_historia, .st-key-tel_historia').forEach(el => {
+    if (!el.hasAttribute('tabindex')) { el.setAttribute('tabindex', '0'); el.addEventListener('click', () => el.focus()); }
+    if (el.dataset.n !== String(el.scrollHeight)) { el.dataset.n = String(el.scrollHeight); el.scrollTop = el.scrollHeight; }
+  });
+  fix(); setInterval(fix, 700);
+})();
+</script>""", unsafe_allow_javascript=True)
+
+def _typ_kroku() -> str:
+    """Timeline steps need a recent Streamlit; older versions get plain boxes."""
+    try:
+        import typing
+        from streamlit.elements.lib import layout_utils
+        return "step" if "step" in typing.get_args(layout_utils.ExpandableType) else "default"
+    except (ImportError, AttributeError):
+        return "default"
+
+
+TYP_KROKU = _typ_kroku()
 
 KOLOR = {Priority.RED: ":red-badge[:material/emergency: Czerwony]", Priority.YELLOW: ":orange-badge[Żółty]",
          Priority.GREEN: ":green-badge[Zielony]"}
@@ -186,13 +210,13 @@ def agenci(tekst: str, miejsce, naglowek: str) -> tuple[WynikSkrotu | None, dict
                 key = (ev["krok"], ev.get("runda", 1))
                 if ev.get("faza") == "start":
                     starty[key] = ev["t"]
-                    otwarte[key] = box.status(f":shimmer[{tytul(ev)}]", type="default", state="running")
+                    otwarte[key] = box.status(f":shimmer[{tytul(ev)}]", type=TYP_KROKU, state="running")
                     continue
                 ev["t_start"] = starty.get(key, ev["t"])
                 zdarzenia.append(ev)
                 if ev["krok"] == "fakty":
                     info = ev
-                krok = otwarte.pop(key, None) or box.status("", type="default")
+                krok = otwarte.pop(key, None) or box.status("", type=TYP_KROKU)
                 krok.markdown(opis(ev))
                 krok.update(label=tytul(ev, ev["t_start"]), state="error" if ev.get("faza") == "blad" else "complete")
             elif kind == "wynik":
@@ -209,7 +233,7 @@ def kroki_z_pamieci(miejsce) -> None:
         return
     with miejsce.status(ss.kroki_tytul, type="compact", state="complete", expanded=True):
         for ev in ss.kroki:
-            with st.status(tytul(ev, ev["t_start"]), type="default", state="error" if ev.get("faza") == "blad" else "complete"):
+            with st.status(tytul(ev, ev["t_start"]), type=TYP_KROKU, state="error" if ev.get("faza") == "blad" else "complete"):
                 st.markdown(opis(ev))
 
 
@@ -267,6 +291,14 @@ def zatwierdz() -> None:
     st.toast(f"#{d['id']} · służby zadysponowane", icon=":material/check_circle:")
 
 
+def zakoncz(case_id: int) -> None:
+    if HQ.close(Role.OPER, case_id)["closed"]:
+        ss.op.append({"rola": "system", "tekst": f"Interwencja **#{case_id}** zakończona."})
+        st.toast(f"#{case_id} · interwencja zakończona", icon=":material/task_alt:")
+        if ss.szkic and ss.szkic["id"] == case_id:
+            ss.szkic = None
+
+
 def odpowiedz(tekst: str, sluzba, miejsce) -> None:
     d = ss.szkic
     case = HQ.detail(Role.OPER, d["id"]) if d else None
@@ -312,6 +344,8 @@ def operator_pisze(tekst: str, miejsce) -> None:
             d["priority"] = i.priorytet
         if i.akcja == "zatwierdz" or i.zgloszenie or i.zatwierdz:
             zatwierdz()
+    elif i.akcja == "zakoncz" and i.zgloszenie:
+        zakoncz(i.zgloszenie)
     elif i.akcja == "odpowiedz":
         odpowiedz(i.tresc, i.dodaj[0] if len(i.dodaj) == 1 else None, miejsce)
     elif i.akcja == "pytanie":
@@ -352,12 +386,18 @@ with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
                     "**agenci AI** wyciągają z niego sedno i pilnują, by nie zginął żaden fakt, a nasz "
                     f"**autorski model kompresji** ściska je z **:red[{L['b0']} B] do :green[{L['b2']} B]**. "
                     "Zero internetu, wszystko na laptopie.")
-    st.metric("Agenci AI", f"-{100 - round(100 * L['b1'] / L['b0'])}%", f"{L['b0']} → {L['b1']} B",
-              delta_color="off", delta_arrow="off", border=True, width=155)
-    st.metric("Autorski koder", f"-{100 - round(100 * L['b2'] / L['b0'])}%", f"{L['b0']} → {L['b2']} B",
-              delta_color="off", delta_arrow="off", border=True, width=155)
-    st.metric("Eter LoRa", sek(L["t2"]), f"zamiast {sek(L['t0'])}", delta_color="off", delta_arrow="off",
-              border=True, width=155)
+    pas = lambda nazwa, b, kolor: (  # noqa: E731
+        f'<div style="display:flex;align-items:center;gap:10px;margin:5px 0;font:500 13px Inter,sans-serif">'
+        f'<div style="width:118px;color:#a1a1aa">{nazwa}</div>'
+        f'<div style="flex:1;background:#1c1c20;border-radius:6px;height:14px">'
+        f'<div style="width:{100 * b / L["b0"]:.0f}%;height:14px;border-radius:6px;background:{kolor}"></div></div>'
+        f'<div style="width:52px;text-align:right;color:#f4f4f5;font-weight:700">{b} B</div></div>')
+    st.html('<div style="padding:10px 14px;border:1px solid #2e2e33;border-radius:12px;background:#151518">'
+            + pas("Zwykły tekst", L["b0"], "#e5484d") + pas("Agenci AI", L["b1"], "#f59e0b")
+            + pas("Autorski koder", L["b2"], "#22c55e")
+            + f'<div style="font:12px Inter,sans-serif;color:#a1a1aa;margin-top:6px">Eter LoRa: '
+              f'<b style="color:#22c55e">{sek(L["t2"])}</b> zamiast <b style="color:#e5484d">{sek(L["t0"])}</b> · '
+              f'<b style="color:#f4f4f5">-{100 - round(100 * L["b2"] / L["b0"])}%</b> bajtów</div></div>', width=470)
 
 c_tel, c_flow, c_op = st.columns([1.0, 1.35, 1.15], gap="large")
 
@@ -376,7 +416,7 @@ with c_tel:
             st.space("stretch")
             st.caption(":material/signal_cellular_off: brak GSM · :material/settings_input_antenna: LoRa")
         st.markdown("**:material/sos: SOS · SEDNO**", text_alignment="center")
-        with st.container(height=470, border=False):
+        with st.container(height=315, border=False, key="tel_historia"):
             if not ss.tel:
                 st.space("large")
                 st.markdown("# :red[:material/emergency_share:]", text_alignment="center")
@@ -505,12 +545,17 @@ with c_op:
             st.caption("Gdy wezwanie dotrze przez LoRa, Agent Operatora od razu zaproponuje priorytet i służby. "
                        "Decyzję zawsze zatwierdza człowiek.", text_alignment="center")
             st.space("small")
+    if board.get("closed"):
+        st.caption(f":material/task_alt: Zakończone interwencje: {board['closed']}")
     for c in board["cases"][:4]:
         with st.container(border=True, horizontal=True, vertical_alignment="center"):
             kolor = KOLOR.get(c["priority"], ":gray-badge[Do decyzji]")
             st.markdown(f"**#{c['id']}** {kolor}  \n{c.get('place') or c['text'][:42]}  \n:gray[{sluzby_md([x['service'] for x in c['services']])}]")
             if st.button("", icon=":material/open_in_new:", key=f"otw_{c['id']}", type="tertiary", help="Otwórz"):
                 otworz(c["id"])
+                st.rerun()
+            if st.button("Zakończ interwencję", icon=":material/task_alt:", key=f"zak_{c['id']}", type="secondary"):
+                zakoncz(c["id"])
                 st.rerun()
 
     d = ss.szkic
@@ -529,7 +574,7 @@ with c_op:
                 zatwierdz()
                 st.rerun()
 
-    with st.container(height=210 if ss.op else "content", border=False):
+    with st.container(height=210 if ss.op else "content", border=False, key="op_historia"):
         for msg in ss.op:
             avatar = {"ty": ":material/support_agent:", "agent": ":material/smart_toy:", "system": ":material/check_circle:"}[msg["rola"]]
             with st.chat_message("user" if msg["rola"] == "ty" else "assistant", avatar=avatar):
