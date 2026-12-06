@@ -68,6 +68,7 @@ OnEvent = Callable[[Event], Awaitable[None] | None] | None
 class WynikSkrotu:
     oryginal: str
 <<<<<<< HEAD
+<<<<<<< HEAD
     skrot: str                      # tekst do wysłania
     wariant: str                    # zwiezly|krotki|minimalny|oryginal
     fakty: list[str]
@@ -505,6 +506,8 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
         odrzucone["_blad"] = [str(e)]
         return done(_oryginal(tekst, lista_faktow, oceny_all, odrzucone, runda, czasy))
 =======
+=======
+>>>>>>> 0f61ca86c4e58d2910d6cbcc703bc538573c9aa8
     skrot: str
     wariant: str
     fakty: list[str]
@@ -613,4 +616,7 @@ async def _skroc_impl(tekst: str, llm: StructuredLLM) -> WynikSkrotu:
             variants = _variants(await llm.ask(_prompt("skracacz.md"), tekst + feedback, VARIANTS_SCHEMA))
             timings["skracacz_2"] = time.perf_counter() - start
     return WynikSkrotu(tekst, tekst, "oryginal", facts, all_grades, rejected, 2, timings)
+<<<<<<< HEAD
 >>>>>>> 0f61ca8 (feat: add SEDNO local prototype and evaluation dashboard)
+=======
+>>>>>>> 0f61ca86c4e58d2910d6cbcc703bc538573c9aa8
