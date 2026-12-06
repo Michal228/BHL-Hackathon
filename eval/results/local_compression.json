@@ -1,0 +1,474 @@
+{
+  "summary": {
+    "all": {
+      "messages": 50,
+      "raw_utf8_bytes": 12649,
+      "packet_bytes": 8457,
+      "loss_count": 0
+    },
+    "train": {
+      "messages": 40,
+      "raw_utf8_bytes": 10142,
+      "packet_bytes": 6780,
+      "loss_count": 0
+    },
+    "held_out": {
+      "messages": 10,
+      "raw_utf8_bytes": 2507,
+      "packet_bytes": 1677,
+      "loss_count": 0
+    }
+  },
+  "rows": [
+    {
+      "id": "DRM-TRAIN-13",
+      "lossless": true,
+      "raw_utf8_bytes": 274,
+      "ac_payload_bytes": 172,
+      "packet_bytes": 185,
+      "saved_bytes": 89,
+      "reduction_percent": 32.48
+    },
+    {
+      "id": "DRM-TRAIN-82",
+      "lossless": true,
+      "raw_utf8_bytes": 264,
+      "ac_payload_bytes": 163,
+      "packet_bytes": 176,
+      "saved_bytes": 88,
+      "reduction_percent": 33.33
+    },
+    {
+      "id": "DRM-TRAIN-89",
+      "lossless": true,
+      "raw_utf8_bytes": 276,
+      "ac_payload_bytes": 174,
+      "packet_bytes": 187,
+      "saved_bytes": 89,
+      "reduction_percent": 32.25
+    },
+    {
+      "id": "DRM-TRAIN-101",
+      "lossless": true,
+      "raw_utf8_bytes": 313,
+      "ac_payload_bytes": 189,
+      "packet_bytes": 202,
+      "saved_bytes": 111,
+      "reduction_percent": 35.46
+    },
+    {
+      "id": "DRM-TRAIN-103",
+      "lossless": true,
+      "raw_utf8_bytes": 192,
+      "ac_payload_bytes": 120,
+      "packet_bytes": 133,
+      "saved_bytes": 59,
+      "reduction_percent": 30.73
+    },
+    {
+      "id": "DRM-TRAIN-109",
+      "lossless": true,
+      "raw_utf8_bytes": 195,
+      "ac_payload_bytes": 122,
+      "packet_bytes": 135,
+      "saved_bytes": 60,
+      "reduction_percent": 30.77
+    },
+    {
+      "id": "DRM-TRAIN-114",
+      "lossless": true,
+      "raw_utf8_bytes": 252,
+      "ac_payload_bytes": 155,
+      "packet_bytes": 168,
+      "saved_bytes": 84,
+      "reduction_percent": 33.33
+    },
+    {
+      "id": "DRM-TRAIN-138",
+      "lossless": true,
+      "raw_utf8_bytes": 312,
+      "ac_payload_bytes": 193,
+      "packet_bytes": 206,
+      "saved_bytes": 106,
+      "reduction_percent": 33.97
+    },
+    {
+      "id": "DRM-TRAIN-157",
+      "lossless": true,
+      "raw_utf8_bytes": 236,
+      "ac_payload_bytes": 150,
+      "packet_bytes": 163,
+      "saved_bytes": 73,
+      "reduction_percent": 30.93
+    },
+    {
+      "id": "DRM-TRAIN-162",
+      "lossless": true,
+      "raw_utf8_bytes": 201,
+      "ac_payload_bytes": 127,
+      "packet_bytes": 140,
+      "saved_bytes": 61,
+      "reduction_percent": 30.35
+    },
+    {
+      "id": "DRM-TRAIN-183",
+      "lossless": true,
+      "raw_utf8_bytes": 282,
+      "ac_payload_bytes": 173,
+      "packet_bytes": 186,
+      "saved_bytes": 96,
+      "reduction_percent": 34.04
+    },
+    {
+      "id": "DRM-TRAIN-187",
+      "lossless": true,
+      "raw_utf8_bytes": 324,
+      "ac_payload_bytes": 202,
+      "packet_bytes": 215,
+      "saved_bytes": 109,
+      "reduction_percent": 33.64
+    },
+    {
+      "id": "DRM-TRAIN-190",
+      "lossless": true,
+      "raw_utf8_bytes": 251,
+      "ac_payload_bytes": 150,
+      "packet_bytes": 163,
+      "saved_bytes": 88,
+      "reduction_percent": 35.06
+    },
+    {
+      "id": "DRM-TRAIN-244",
+      "lossless": true,
+      "raw_utf8_bytes": 284,
+      "ac_payload_bytes": 172,
+      "packet_bytes": 185,
+      "saved_bytes": 99,
+      "reduction_percent": 34.86
+    },
+    {
+      "id": "DRM-TRAIN-264",
+      "lossless": true,
+      "raw_utf8_bytes": 214,
+      "ac_payload_bytes": 133,
+      "packet_bytes": 146,
+      "saved_bytes": 68,
+      "reduction_percent": 31.78
+    },
+    {
+      "id": "DRM-TRAIN-273",
+      "lossless": true,
+      "raw_utf8_bytes": 306,
+      "ac_payload_bytes": 196,
+      "packet_bytes": 209,
+      "saved_bytes": 97,
+      "reduction_percent": 31.7
+    },
+    {
+      "id": "DRM-TRAIN-282",
+      "lossless": true,
+      "raw_utf8_bytes": 286,
+      "ac_payload_bytes": 176,
+      "packet_bytes": 189,
+      "saved_bytes": 97,
+      "reduction_percent": 33.92
+    },
+    {
+      "id": "DRM-TRAIN-289",
+      "lossless": true,
+      "raw_utf8_bytes": 249,
+      "ac_payload_bytes": 149,
+      "packet_bytes": 162,
+      "saved_bytes": 87,
+      "reduction_percent": 34.94
+    },
+    {
+      "id": "DRM-TRAIN-330",
+      "lossless": true,
+      "raw_utf8_bytes": 274,
+      "ac_payload_bytes": 179,
+      "packet_bytes": 192,
+      "saved_bytes": 82,
+      "reduction_percent": 29.93
+    },
+    {
+      "id": "DRM-TRAIN-405",
+      "lossless": true,
+      "raw_utf8_bytes": 292,
+      "ac_payload_bytes": 187,
+      "packet_bytes": 200,
+      "saved_bytes": 92,
+      "reduction_percent": 31.51
+    },
+    {
+      "id": "DRM-TRAIN-416",
+      "lossless": true,
+      "raw_utf8_bytes": 266,
+      "ac_payload_bytes": 162,
+      "packet_bytes": 175,
+      "saved_bytes": 91,
+      "reduction_percent": 34.21
+    },
+    {
+      "id": "DRM-TRAIN-421",
+      "lossless": true,
+      "raw_utf8_bytes": 229,
+      "ac_payload_bytes": 146,
+      "packet_bytes": 159,
+      "saved_bytes": 70,
+      "reduction_percent": 30.57
+    },
+    {
+      "id": "DRM-TRAIN-433",
+      "lossless": true,
+      "raw_utf8_bytes": 262,
+      "ac_payload_bytes": 158,
+      "packet_bytes": 171,
+      "saved_bytes": 91,
+      "reduction_percent": 34.73
+    },
+    {
+      "id": "DRM-TRAIN-437",
+      "lossless": true,
+      "raw_utf8_bytes": 277,
+      "ac_payload_bytes": 170,
+      "packet_bytes": 183,
+      "saved_bytes": 94,
+      "reduction_percent": 33.94
+    },
+    {
+      "id": "DRM-TRAIN-460",
+      "lossless": true,
+      "raw_utf8_bytes": 292,
+      "ac_payload_bytes": 179,
+      "packet_bytes": 192,
+      "saved_bytes": 100,
+      "reduction_percent": 34.25
+    },
+    {
+      "id": "DRM-TRAIN-478",
+      "lossless": true,
+      "raw_utf8_bytes": 242,
+      "ac_payload_bytes": 149,
+      "packet_bytes": 162,
+      "saved_bytes": 80,
+      "reduction_percent": 33.06
+    },
+    {
+      "id": "DRM-TRAIN-481",
+      "lossless": true,
+      "raw_utf8_bytes": 280,
+      "ac_payload_bytes": 171,
+      "packet_bytes": 184,
+      "saved_bytes": 96,
+      "reduction_percent": 34.29
+    },
+    {
+      "id": "DRM-TRAIN-517",
+      "lossless": true,
+      "raw_utf8_bytes": 211,
+      "ac_payload_bytes": 132,
+      "packet_bytes": 145,
+      "saved_bytes": 66,
+      "reduction_percent": 31.28
+    },
+    {
+      "id": "DRM-TRAIN-520",
+      "lossless": true,
+      "raw_utf8_bytes": 215,
+      "ac_payload_bytes": 130,
+      "packet_bytes": 143,
+      "saved_bytes": 72,
+      "reduction_percent": 33.49
+    },
+    {
+      "id": "DRM-TRAIN-565",
+      "lossless": true,
+      "raw_utf8_bytes": 264,
+      "ac_payload_bytes": 160,
+      "packet_bytes": 173,
+      "saved_bytes": 91,
+      "reduction_percent": 34.47
+    },
+    {
+      "id": "DRM-TRAIN-630",
+      "lossless": true,
+      "raw_utf8_bytes": 223,
+      "ac_payload_bytes": 135,
+      "packet_bytes": 148,
+      "saved_bytes": 75,
+      "reduction_percent": 33.63
+    },
+    {
+      "id": "DRM-TRAIN-636",
+      "lossless": true,
+      "raw_utf8_bytes": 262,
+      "ac_payload_bytes": 159,
+      "packet_bytes": 172,
+      "saved_bytes": 90,
+      "reduction_percent": 34.35
+    },
+    {
+      "id": "DRM-TRAIN-673",
+      "lossless": true,
+      "raw_utf8_bytes": 254,
+      "ac_payload_bytes": 156,
+      "packet_bytes": 169,
+      "saved_bytes": 85,
+      "reduction_percent": 33.46
+    },
+    {
+      "id": "DRM-TRAIN-675",
+      "lossless": true,
+      "raw_utf8_bytes": 229,
+      "ac_payload_bytes": 137,
+      "packet_bytes": 150,
+      "saved_bytes": 79,
+      "reduction_percent": 34.5
+    },
+    {
+      "id": "DRM-TRAIN-695",
+      "lossless": true,
+      "raw_utf8_bytes": 260,
+      "ac_payload_bytes": 161,
+      "packet_bytes": 174,
+      "saved_bytes": 86,
+      "reduction_percent": 33.08
+    },
+    {
+      "id": "DRM-TRAIN-839",
+      "lossless": true,
+      "raw_utf8_bytes": 268,
+      "ac_payload_bytes": 162,
+      "packet_bytes": 175,
+      "saved_bytes": 93,
+      "reduction_percent": 34.7
+    },
+    {
+      "id": "DRM-TRAIN-879",
+      "lossless": true,
+      "raw_utf8_bytes": 195,
+      "ac_payload_bytes": 120,
+      "packet_bytes": 133,
+      "saved_bytes": 62,
+      "reduction_percent": 31.79
+    },
+    {
+      "id": "DRM-TRAIN-941",
+      "lossless": true,
+      "raw_utf8_bytes": 165,
+      "ac_payload_bytes": 99,
+      "packet_bytes": 112,
+      "saved_bytes": 53,
+      "reduction_percent": 32.12
+    },
+    {
+      "id": "DRM-TRAIN-1012",
+      "lossless": true,
+      "raw_utf8_bytes": 210,
+      "ac_payload_bytes": 133,
+      "packet_bytes": 146,
+      "saved_bytes": 64,
+      "reduction_percent": 30.48
+    },
+    {
+      "id": "DRM-TRAIN-1127",
+      "lossless": true,
+      "raw_utf8_bytes": 261,
+      "ac_payload_bytes": 159,
+      "packet_bytes": 172,
+      "saved_bytes": 89,
+      "reduction_percent": 34.1
+    },
+    {
+      "id": "DRM-TRAIN-1152",
+      "lossless": true,
+      "raw_utf8_bytes": 274,
+      "ac_payload_bytes": 171,
+      "packet_bytes": 184,
+      "saved_bytes": 90,
+      "reduction_percent": 32.85
+    },
+    {
+      "id": "DRM-TRAIN-1162",
+      "lossless": true,
+      "raw_utf8_bytes": 283,
+      "ac_payload_bytes": 180,
+      "packet_bytes": 193,
+      "saved_bytes": 90,
+      "reduction_percent": 31.8
+    },
+    {
+      "id": "DRM-TRAIN-1199",
+      "lossless": true,
+      "raw_utf8_bytes": 246,
+      "ac_payload_bytes": 152,
+      "packet_bytes": 165,
+      "saved_bytes": 81,
+      "reduction_percent": 32.93
+    },
+    {
+      "id": "DRM-TRAIN-1225",
+      "lossless": true,
+      "raw_utf8_bytes": 279,
+      "ac_payload_bytes": 169,
+      "packet_bytes": 182,
+      "saved_bytes": 97,
+      "reduction_percent": 34.77
+    },
+    {
+      "id": "DRM-TRAIN-1244",
+      "lossless": true,
+      "raw_utf8_bytes": 252,
+      "ac_payload_bytes": 153,
+      "packet_bytes": 166,
+      "saved_bytes": 86,
+      "reduction_percent": 34.13
+    },
+    {
+      "id": "DRM-TRAIN-1334",
+      "lossless": true,
+      "raw_utf8_bytes": 269,
+      "ac_payload_bytes": 164,
+      "packet_bytes": 177,
+      "saved_bytes": 92,
+      "reduction_percent": 34.2
+    },
+    {
+      "id": "DRM-TRAIN-1442",
+      "lossless": true,
+      "raw_utf8_bytes": 217,
+      "ac_payload_bytes": 131,
+      "packet_bytes": 144,
+      "saved_bytes": 73,
+      "reduction_percent": 33.64
+    },
+    {
+      "id": "DRM-TRAIN-1602",
+      "lossless": true,
+      "raw_utf8_bytes": 227,
+      "ac_payload_bytes": 146,
+      "packet_bytes": 159,
+      "saved_bytes": 68,
+      "reduction_percent": 29.96
+    },
+    {
+      "id": "DRM-TRAIN-1717",
+      "lossless": true,
+      "raw_utf8_bytes": 199,
+      "ac_payload_bytes": 123,
+      "packet_bytes": 136,
+      "saved_bytes": 63,
+      "reduction_percent": 31.66
+    },
+    {
+      "id": "DRM-TRAIN-1787",
+      "lossless": true,
+      "raw_utf8_bytes": 261,
+      "ac_payload_bytes": 158,
+      "packet_bytes": 171,
+      "saved_bytes": 90,
+      "reduction_percent": 34.48
+    }
+  ]
+}
