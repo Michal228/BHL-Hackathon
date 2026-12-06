@@ -169,9 +169,9 @@ def przebieg_na_zywo(tekst: str) -> dict | None:
                     data["t_start"] = starty.pop(key, data["t"])
                 events.append(data)
                 if data.get("faza") == "start":
-                    kroki[key] = box.status(etykieta(data, False), type="step", state="running")
+                    kroki[key] = box.status(etykieta(data, False), type="default", state="running")
                 else:
-                    step = kroki.pop(key, None) or box.status("", type="step")
+                    step = kroki.pop(key, None) or box.status("", type="default")
                     step.markdown(szczegoly(data))
                     step.update(label=etykieta(data, True),
                                 state="error" if data.get("faza") == "blad" else "complete")
@@ -194,7 +194,7 @@ def kroki_z_historii(msg: dict) -> None:
         for ev in msg["events"]:
             if ev.get("faza") == "start":
                 continue
-            with st.status(etykieta(ev, True), type="step",
+            with st.status(etykieta(ev, True), type="default",
                            state="error" if ev.get("faza") == "blad" else "complete"):
                 st.markdown(szczegoly(ev))
 

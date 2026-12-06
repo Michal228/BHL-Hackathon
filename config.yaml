@@ -1,4 +1,4 @@
-model: qwen3:4b-instruct
+model: qwen3:4b-internal
 ollama: http://127.0.0.1:11434
 rundy_max: 2
 eter: {port_wezel: 7001, port_sztab: 7002, http: 7070, tryb: lora}

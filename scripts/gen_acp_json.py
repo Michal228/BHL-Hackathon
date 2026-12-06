@@ -13,6 +13,13 @@ ROLES = {
 }
 
 
+def default_python() -> Path:
+    for candidate in (ROOT / ".venv" / "bin" / "python", ROOT / ".venv" / "Scripts" / "python.exe"):
+        if candidate.is_file():
+            return candidate
+    return Path(sys.executable)
+
+
 def generate(python: Path) -> dict:
     # Keep the virtual environment path even when its executable is a symlink.
     executable = str(python.absolute())
@@ -36,7 +43,8 @@ def generate(python: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--python", type=Path, default=Path(sys.executable))
+    parser.add_argument("--python", type=Path, default=default_python(),
+                        help="Interpreter agenta; domyślnie .venv, jeśli istnieje")
     args = parser.parse_args()
     if not args.python.is_file():
         parser.error("Podaj ścieżkę do interpretera Python.")

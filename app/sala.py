@@ -9,11 +9,15 @@ JetBrains Air agents: Skracacz + Weryfikator, codec, link, HQ database and the O
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import queue
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from dataclasses import replace
 from pathlib import Path
@@ -74,7 +78,7 @@ HQ: Headquarters = S["hq"]
 ss = st.session_state
 for k, v in {"tel": [], "op": [], "kroki": [], "kroki_tytul": "", "wynik": None, "czeka_adres": None,
              "do_wyslania": None, "wyscig": None, "szkic": None, "etap": "start",
-             "odebrane": len(S["skrzynka"])}.items():  # a new session sees only its own replies
+             "odebrane": len(S["skrzynka"]), "tel_draft": ""}.items():  # a new session sees only its own replies
     ss.setdefault(k, v)
 
 SCENARIUSZE = {
@@ -92,7 +96,7 @@ ETAPY = [("tel", "Telefon"), ("agenci", "Agenci"), ("weryf", "Weryfikacja"), ("k
 
 
 def pasek_etapow(aktywny: str, gotowe: set[str]) -> None:
-    with st.container(horizontal=True, gap="xsmall", vertical_alignment="center", wrap=False):
+    with st.container(horizontal=True, gap="xsmall", vertical_alignment="center"):
         for k, n in ETAPY:
             st.badge(n, color="red" if k == aktywny else "green" if k in gotowe else "gray",
                      icon=":material/radio_button_checked:" if k == aktywny else
@@ -108,6 +112,25 @@ def etap(k: str) -> None:
 
 def sek(x: float) -> str:
     return f"{x:.1f}".replace(".", ",") + " s"
+
+
+def rozpoznaj_audio(audio: bytes, mime_type: str) -> str:
+    """Ask only the local ASR server; the text remains editable until Send is clicked."""
+    request = urllib.request.Request(
+        "http://127.0.0.1:8093/api/transcribe", data=audio,
+        headers={"Content-Type": mime_type or "audio/wav"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=210) as response:
+            return json.load(response)["text"]
+    except urllib.error.HTTPError as exc:
+        try:
+            reason = json.loads(exc.read().decode("utf-8"))["error"]
+        except (ValueError, KeyError):
+            reason = f"HTTP {exc.code}"
+        raise RuntimeError(reason) from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError("Lokalne rozpoznawanie nie działa. Uruchom sedno.node.audio_api.") from exc
 
 
 def sluzby_md(services) -> str:
@@ -163,13 +186,13 @@ def agenci(tekst: str, miejsce, naglowek: str) -> tuple[WynikSkrotu | None, dict
                 key = (ev["krok"], ev.get("runda", 1))
                 if ev.get("faza") == "start":
                     starty[key] = ev["t"]
-                    otwarte[key] = box.status(f":shimmer[{tytul(ev)}]", type="step", state="running")
+                    otwarte[key] = box.status(f":shimmer[{tytul(ev)}]", type="default", state="running")
                     continue
                 ev["t_start"] = starty.get(key, ev["t"])
                 zdarzenia.append(ev)
                 if ev["krok"] == "fakty":
                     info = ev
-                krok = otwarte.pop(key, None) or box.status("", type="step")
+                krok = otwarte.pop(key, None) or box.status("", type="default")
                 krok.markdown(opis(ev))
                 krok.update(label=tytul(ev, ev["t_start"]), state="error" if ev.get("faza") == "blad" else "complete")
             elif kind == "wynik":
@@ -186,7 +209,7 @@ def kroki_z_pamieci(miejsce) -> None:
         return
     with miejsce.status(ss.kroki_tytul, type="compact", state="complete", expanded=True):
         for ev in ss.kroki:
-            with st.status(tytul(ev, ev["t_start"]), type="step", state="error" if ev.get("faza") == "blad" else "complete"):
+            with st.status(tytul(ev, ev["t_start"]), type="default", state="error" if ev.get("faza") == "blad" else "complete"):
                 st.markdown(opis(ev))
 
 
@@ -362,8 +385,9 @@ with c_tel:
                            "albo wybierz przykład.", text_alignment="center")
                 st.space("small")
                 wybor = st.pills("Przykład", list(SCENARIUSZE), key="scen", label_visibility="collapsed")
-                if wybor:
-                    ss.scenariusz = SCENARIUSZE[wybor]
+                if wybor and wybor != ss.get("ostatni_scenariusz"):
+                    ss.tel_draft = SCENARIUSZE[wybor]
+                    ss.ostatni_scenariusz = wybor
             for msg in ss.tel:
                 avatar = {"ty": ":material/person:", "sedno": ":material/sos:", "sluzba": ":material/local_hospital:"}[msg["rola"]]
                 with st.chat_message("user" if msg["rola"] == "ty" else "assistant", avatar=avatar):
@@ -374,18 +398,42 @@ with c_tel:
                              icon=":material/send:", type="primary", width="stretch", key="wyslij"):
                     nadaj(w)
                     st.rerun()
-        wpis = st.chat_input("Gdzie jesteś? Podaj adres…" if ss.czeka_adres else "Opisz, co się stało…", key="tel_in")
+        nagranie = st.audio_input("Nagraj wezwanie", sample_rate=16000, key="tel_audio")
+        if nagranie:
+            audio_bytes = nagranie.getvalue()
+            digest = hashlib.sha256(audio_bytes).hexdigest()
+            if digest != ss.get("ostatnie_audio"):
+                ss.ostatnie_audio = digest
+                with st.spinner("Rozpoznaję mowę lokalnie…"):
+                    try:
+                        ss.tel_draft = rozpoznaj_audio(audio_bytes, nagranie.type)
+                        ss.audio_error = None
+                    except (RuntimeError, ValueError, KeyError) as exc:
+                        ss.audio_error = str(exc)
+                if not ss.audio_error:
+                    st.rerun()
+        if ss.get("audio_error"):
+            st.error(ss.audio_error)
+        if ss.pop("wyczysc_tel_draft", False):
+            ss.tel_draft = ""
+        st.text_area("Treść wezwania", key="tel_draft", height=112,
+                     placeholder="Gdzie jesteś? Co się stało? Sprawdź tekst po nagraniu.")
+        wpis = None
+        if st.button("Wyślij", icon=":material/send:", type="primary", width="stretch", key="tel_send"):
+            wpis = ss.tel_draft.strip()
+            if not wpis:
+                st.warning("Najpierw wpisz lub nagraj wezwanie.")
+            else:
+                ss.wyczysc_tel_draft = True
 
 # MIDDLE: the agents and the ether
 with c_flow:
     st.subheader("Agenci w pracy", anchor=False)
     poz = KOLEJNOSC.index(ss.etap) if ss.etap in KOLEJNOSC else -1
     gotowe = set(KOLEJNOSC[:poz]) if poz > 0 else set()
-    if not (ss.etap == "start" and not wpis and not ss.get("scenariusz")):
+    if not (ss.etap == "start" and not wpis):
         pasek_etapow(ss.etap, gotowe)
     na_zywo = st.container()
-    if not wpis and ss.get("scenariusz"):
-        wpis = ss.pop("scenariusz")
     if wpis:
         etap("agenci")
         tekst = uzupelnij(ss.czeka_adres, {"adres": wpis}) if ss.czeka_adres else wpis

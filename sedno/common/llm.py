@@ -28,7 +28,7 @@ VAR = Path(os.getenv("SEDNO_VAR", ROOT / "var"))
 DEMO_CACHE = ROOT / "data" / "sample" / "llm_cache"
 
 DEFAULTS: dict[str, Any] = {
-    "model": "qwen3:4b-instruct",
+    "model": "qwen3:4b-internal",
     "ollama": "http://127.0.0.1:11434",
     "rundy_max": 2,
     # extra Ollama options; num_gpu=99 forces every layer onto the GPU (2.3x faster on a 4 GB

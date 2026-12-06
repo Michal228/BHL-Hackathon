@@ -6,7 +6,7 @@ W katalogu repozytorium użyj interpretera z zależnościami projektu. Jeśli mo
 
 1. Uruchom `python -m sedno.sim.eter --mode dobry`.
 2. W drugim terminalu uruchom `python -m sedno.hq.daemon`.
-3. Uruchom `python scripts/gen_acp_json.py`. W Air otwórz **Manage Agents → Edit acp.json**, dopisz wygenerowane wpisy do `agent_servers` i zrestartuj IDE.
+3. Uruchom `python scripts/gen_acp_json.py`. Generator wybiera repozytoryjne `.venv/bin/python` (na Windows `.venv/Scripts/python.exe`), jeśli istnieje; `--python` pozwala wskazać inny interpreter. W Air otwórz **Manage Agents → Edit acp.json**, dopisz wygenerowane wpisy do `agent_servers` i zrestartuj IDE.
 4. Otwórz **SEDNO Węzeł**, wpisz zgłoszenie z adresem i zatwierdź nadanie.
 5. W **SEDNO Operator** pisz zwyczajnie: „pokaż kolejkę”, „otwórz 1” (propozycja agenta i okno zgody) albo
    od razu „1 czerwony straż i pogotowie”, potem „kto gdzie jedzie” i „odpowiedz jako pogotowie: karetka za
