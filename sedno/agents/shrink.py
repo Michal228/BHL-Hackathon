@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from sedno.agents.jezyk import aktywny as L
 from sedno.common import llm
 
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
@@ -79,7 +80,7 @@ class WynikSkrotu:
 
 
 def _prompt(name: str) -> str:
-    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    return (L().prompty / f"{name}.md").read_text(encoding="utf-8")
 
 
 def _norm(s: str) -> str:
@@ -102,12 +103,6 @@ def _rdzen(t: str) -> str:
     return t.translate(_FOLD)[:4]
 
 
-# words that carry no fact on their own; skipped when checking if a fact is literally present
-NIEZNACZACE = {
-    "już", "jest", "są", "się", "w", "we", "na", "do", "z", "ze", "i", "a", "o", "u", "to", "że",
-    "przy", "od", "po", "za", "tam", "tu", "jakieś", "jakiś", "bardzo", "mój", "moja", "moje",
-    "miejsce", "zgłaszający", "zdarzenie", "sięga",
-}
 
 
 def fakt_doslownie_w_skrocie(fakt: str, skrot: str) -> list[str]:
@@ -117,7 +112,7 @@ def fakt_doslownie_w_skrocie(fakt: str, skrot: str) -> list[str]:
     short text, the fact is there whatever the model says. A lost negation or a different number
     means a missing word, so it is never upgraded.
     """
-    potrzebne = [_rdzen(t) for t in _tokens(fakt) if t not in NIEZNACZACE]
+    potrzebne = [_rdzen(t) for t in _tokens(fakt) if t not in L().nieznaczace]
     if not potrzebne:
         return []
     sk = _tokens(skrot)
@@ -140,14 +135,6 @@ def cytat_jest_w_skrocie(fragment: str, skrot: str, prog: float = 0.6) -> bool:
     return sum(_rdzen(t) in sk for t in frag) / len(frag) >= prog
 
 
-# Polish number words by stem -> value (cardinals and ordinals, enough for emergency calls)
-_LICZEBNIKI = {
-    "jed": 1, "pierw": 1, "dwa": 2, "dwie": 2, "dwoj": 2, "dwóch": 2, "dwu": 2, "drug": 2,
-    "trzy": 3, "trzech": 3, "trzec": 3, "troj": 3, "czter": 4, "czwart": 4, "pięć": 5, "pięci": 5,
-    "piąt": 5, "sześć": 6, "sześci": 6, "szóst": 6, "siedem": 7, "siedmi": 7, "siódm": 7,
-    "osiem": 8, "ośmi": 8, "ósm": 8, "dziewięć": 9, "dziewięci": 9, "dziewiąt": 9,
-    "dziesięć": 10, "dziesięci": 10, "dziesiąt": 10,
-}
 
 
 def _liczby(s: str) -> set[int]:
@@ -158,7 +145,7 @@ def _liczby(s: str) -> set[int]:
         if digits:
             out.add(int(digits))
             continue
-        for stem, val in _LICZEBNIKI.items():
+        for stem, val in L().liczebniki.items():
             if t.startswith(stem):
                 out.add(val)
                 break
@@ -170,15 +157,19 @@ def dodane_liczby(oryginal: str, skrot: str) -> list[str]:
     if not oryginal:
         return []
     obce = _liczby(skrot) - _liczby(oryginal)
-    return [f"liczba {n}, której nie ma w wezwaniu" for n in sorted(obce)]
+    return [L().t["liczba"].format(n) for n in sorted(obce)]
 
 
-NEGACJE = {"nie", "nikt", "nikogo", "niczego", "nic", "brak", "bez", "żaden", "żadnych", "zero"}
+
+
+def _ma_prefiks_negacji(t: str) -> bool:
+    p = L().prefiks_negacji
+    return bool(p) and t.startswith(p) and len(t) > len(p)
 
 
 def zgubiona_negacja(fakt: str, fragment: str) -> bool:
     """Fact has a negation but the quoted evidence has none (N4). Can only make checks stricter."""
-    neg = lambda s: any(t in NEGACJE or t.startswith("nie") and len(t) > 3 for t in _tokens(s))  # noqa: E731
+    neg = lambda s: any(t in L().negacje or _ma_prefiks_negacji(t) for t in _tokens(s))  # noqa: E731
     return neg(fakt) and not neg(fragment)
 
 
@@ -197,26 +188,23 @@ async def _emit(on_event: OnEvent, **ev: Any) -> None:
 
 async def skracacz(tekst: str, braki: list[str] | None = None,
                    tylko: list[str] | None = None) -> tuple[dict[str, str], float]:
-    user = f'Wezwanie: "{_norm(tekst)}"'
+    user = L().t["wezwanie"].format(_norm(tekst))
     if tylko:
         # positive instruction works better on small models than "remove X"
-        user += ("\n\nNapisz skrót zawierający WYŁĄCZNIE te informacje, nic więcej: "
-                 + "; ".join(tylko) + ".")
+        user += L().t["tylko"].format("; ".join(tylko))
     elif braki:
-        user += "\n\nPoprzedni skrót był błędny: " + "; ".join(braki) + ". Popraw to we wszystkich wariantach."
+        user += L().t["braki"].format("; ".join(braki))
     data, dt = await llm.ask_json(_prompt("skracacz"), user, SCHEMA_SKRACACZ, name="skracacz")
     warianty = {w: _norm(data.get(w, "")) for w in WARIANTY}
     return {w: t for w, t in warianty.items() if t}, dt
 
 
-PYTANIE_O_ADRES = "Gdzie dokładnie jesteście? Podaj adres lub charakterystyczne miejsce."
-PYTANIE_O_DOKLADNE_MIEJSCE = "Podaj dokładne miejsce: ulica i numer, budynek, piętro lub sala."
 
 
 async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str]]:
     """(facts the short text must keep, seconds, noise it should drop, questions for the caller)."""
     data, dt = await llm.ask_json(
-        _prompt("weryfikator_fakty"), f'Wezwanie: "{_norm(tekst)}"', SCHEMA_FAKTY, name="fakty"
+        _prompt("weryfikator_fakty"), L().t["wezwanie"].format(_norm(tekst)), SCHEMA_FAKTY, name="fakty"
     )
     out, prywatne, bez_adresu = [], [], False
     for item in data.get("fakty", []):
@@ -234,20 +222,19 @@ async def fakty(tekst: str) -> tuple[list[str], float, list[str], list[str]]:
             out.append(f)
     out = usun_duplikaty_niepewnosci(list(dict.fromkeys(out)))
     dopytaj = [_norm(q) for q in data.get("dopytaj", []) if _norm(q)][:3]
-    miejsca = [f for f in out if f.lower().startswith("miejsce")]
+    miejsca = [f for f in out if f.lower().startswith(L().miejsce)]
     pytanie = None
     if bez_adresu or not miejsca:
-        pytanie = PYTANIE_O_ADRES  # no address is the one gap that always needs a question
+        pytanie = L().pytanie_adres  # no address is the one gap that always needs a question
     elif not any(c.isdigit() for f in miejsca for c in f):
-        pytanie = PYTANIE_O_DOKLADNE_MIEJSCE  # "politechnika warszawska": a campus, not an address
+        pytanie = L().pytanie_miejsce  # "politechnika warszawska": a campus, not an address
     if pytanie:
-        dopytaj = [pytanie] + [q for q in dopytaj if "adres" not in q.lower() and "gdzie" not in q.lower()
-                               and "miejsce" not in q.lower()][:2]
+        dopytaj = [pytanie] + [q for q in dopytaj if not any(w in q.lower() for w in L().slowa_pytan_o_miejsce)][:2]
     return out, dt, prywatne, dopytaj
 
 
 def _bez_niepewnosci(fakt: str) -> set[str]:
-    skip = NIEZNACZACE | _OGOLNE | {"chyba", "prawdopodobnie", "może", "możliwe", "pewnie"}
+    skip = L().nieznaczace | L().ogolne | L().slowa_niepewnosci
     return {_rdzen(t) for t in _tokens(fakt) if t not in skip}
 
 
@@ -259,15 +246,14 @@ def usun_duplikaty_niepewnosci(lista: list[str]) -> list[str]:
     """
     out: list[str] = []
     for f in lista:
-        niepewny = any(m in f.lower() for m in _NIEPEWNOSC_FAKT)
-        if niepewny and any(_bez_niepewnosci(f) and _bez_niepewnosci(f) <= _bez_niepewnosci(g) | {"niew"}
-                            and any(m in g.lower() for m in _NIEPEWNOSC_FAKT) for g in out):
+        niepewny = any(m in f.lower() for m in L().niepewnosc_fakt)
+        if niepewny and any(_bez_niepewnosci(f) and _bez_niepewnosci(f) <= _bez_niepewnosci(g) | {"niew", "unkn"}
+                            and any(m in g.lower() for m in L().niepewnosc_fakt) for g in out):
             continue
         out.append(f)
     return out
 
 
-_OGOLNE = {"osoba", "osoby", "ktoś", "ma", "nie", "wiadomo", "czy", "jest", "są", "był", "była"}
 
 
 def fakt_z_wezwania(fakt: str, oryginal: str) -> bool:
@@ -276,30 +262,24 @@ def fakt_z_wezwania(fakt: str, oryginal: str) -> bool:
     Only these are checked: an invented "nie ma potrzeby pomocy" is dangerous, while a positive
     fact written with a synonym ("ciężarna" for "kobieta w ciąży") must stay guarded.
     """
-    if not (zgubiona_negacja(fakt, "") or any(m in fakt.lower() for m in _NIEPEWNOSC_FAKT)):
+    if not (zgubiona_negacja(fakt, "") or any(m in fakt.lower() for m in L().niepewnosc_fakt)):
         return True
-    words = [t for t in _tokens(fakt) if t not in NIEZNACZACE and t not in _OGOLNE
-             and t not in NEGACJE and not t.startswith("nie")]
+    words = [t for t in _tokens(fakt) if t not in L().nieznaczace and t not in L().ogolne
+             and t not in L().negacje and not _ma_prefiks_negacji(t)]
     if not words:
         return True
     org = {_rdzen(t) for t in _tokens(oryginal)}
     return any(_rdzen(t) in org for t in words)
 
 
-_NIEPEWNOSC_FAKT = ("nie wiadomo", "prawdopodobnie", "chyba", "może", "możliwe", "nie jest pewne")
-_NIEPEWNOSC_WEZWANIE = ("chyba", "nie wiem", "może", "moze", "jakby", "prawdopodobnie", "nie wiadomo",
-                        "podobno", "nie jestem pew", "wydaje mi się", "wydaje się", "nie widzę", "nie widac",
-                        "nie widać", "albo", "czy ")
 
 
 def zmyslona_niepewnosc(fakt: str, oryginal: str) -> bool:
     """An uncertainty "fact" when the call expresses no uncertainty at all: invented, drop it."""
     f, o = fakt.lower(), oryginal.lower()
-    return any(m in f for m in _NIEPEWNOSC_FAKT) and not any(m in o for m in _NIEPEWNOSC_WEZWANIE)
+    return any(m in f for m in L().niepewnosc_fakt) and not any(m in o for m in L().niepewnosc_wezwanie)
 
 
-_PRYWATNE_OGOLNE = {"zgłaszający", "zgłaszająca", "chce", "chcę", "może", "mogę", "aby", "żeby", "swoich",
-                    "swój", "osoba", "on", "ona", "się", "wrócił", "wróciło"}
 
 
 def zbedne_tresci(skrot: str, prywatne: list[str]) -> list[str]:
@@ -307,8 +287,8 @@ def zbedne_tresci(skrot: str, prywatne: list[str]) -> list[str]:
     sk = {_rdzen(t) for t in _tokens(skrot)}
     out = []
     for p in prywatne:
-        words = [t for t in _tokens(p) if t not in NIEZNACZACE and t not in _PRYWATNE_OGOLNE
-                 and t not in NEGACJE]
+        words = [t for t in _tokens(p) if t not in L().nieznaczace and t not in L().prywatne_ogolne
+                 and t not in L().negacje]
         if any(_rdzen(t) in sk for t in words):
             out.append(p)
     return out
@@ -317,8 +297,8 @@ def zbedne_tresci(skrot: str, prywatne: list[str]) -> list[str]:
 def brak_informacji(fakt: str) -> bool:
     """"miejsce: nieznane" records that the call has NO address: nothing a short text could lose."""
     t = _tokens(fakt)
-    return len(t) <= 3 and any(x.startswith("nieznan") for x in t) and any(
-        x in ("miejsce", "adres", "lokalizacja") for x in t)
+    return len(t) <= 3 and any(x.startswith(L().nieznane) for x in t) and any(
+        x in L().slowa_adresu for x in t)
 
 
 async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> tuple[list[dict], list[str], float]:
@@ -327,7 +307,7 @@ async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> t
     The original is given only to judge "dodane" (an item present in the original is never added).
     """
     numbered = "\n".join(f"{i}. {f}" for i, f in enumerate(lista_faktow, 1))
-    user = f"ORYGINAŁ: \"{oryginal}\"\n\nFAKTY:\n{numbered}\n\nSkrót: \"{skrot}\""
+    user = L().t["porownanie"].format(oryginal, numbered, skrot)
     data, dt = await llm.ask_json(
         _prompt("weryfikator_porownanie"), user, SCHEMA_POROWNANIE, name="porownanie"
     )
@@ -360,7 +340,7 @@ async def porownaj(lista_faktow: list[str], skrot: str, oryginal: str = "") -> t
 
 
 def _rdzenie(s: str) -> set[str]:
-    return {_rdzen(t) for t in _tokens(s) if t not in NIEZNACZACE}
+    return {_rdzen(t) for t in _tokens(s) if t not in L().nieznaczace}
 
 
 def przypisz_dowody(oceny: list[dict]) -> None:
@@ -413,11 +393,7 @@ def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
     for reasons in wyniki.values():
         for r in reasons:
             kind, _, what = r.partition(": ")
-            item = {
-                "zbędne": f"„{what}” (sprawa prywatna, nie dotyczy ratowania: usuń całkowicie, niczym nie zastępuj)",
-                "dodane": f"„{what}” (tego nie ma w wezwaniu, usuń)",
-                "zmieniony": f"„{what}” (zmieniłeś sens, zapisz wiernie)",
-            }.get(kind, f"„{what}” (brak)")
+            item = L().t.get(kind, L().t["brak"]).format(what)
             if item not in out:
                 out.append(item)
     return out

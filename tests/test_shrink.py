@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from sedno.agents import shrink
+from sedno.agents import jezyk, shrink
 from sedno.common import llm
 
 TEKST = ("pomocy jesteśmy na Tamce 12 autobus wjechał do wody jest tam kobieta w ciąży "
@@ -217,7 +217,7 @@ def test_missing_address_always_asks(monkeypatch):
     monkeypatch.setattr(llm, "ask_json", ask_json)
     f, _, szum, q = asyncio.run(shrink.fakty("rolnik spadł z drabiny mamy wykład"))
     assert f == ["rolnik spadł z drabiny"] and szum == ["mamy wykład"]
-    assert q[0] == shrink.PYTANIE_O_ADRES and "Czy oddycha?" in q
+    assert q[0] == jezyk.PL.pytanie_adres and "Czy oddycha?" in q
 
 
 def test_place_without_number_asks_for_details(monkeypatch):
@@ -226,4 +226,4 @@ def test_place_without_number_asks_for_details(monkeypatch):
                           {"fakt": "profesor chyba zemdlał", "rodzaj": "ratunkowy"}], "dopytaj": []}, 0.0
     monkeypatch.setattr(llm, "ask_json", ask_json)
     _, _, _, q = asyncio.run(shrink.fakty("profesor politechnika warszawska chyba zemdlał"))
-    assert q == [shrink.PYTANIE_O_DOKLADNE_MIEJSCE]
+    assert q == [jezyk.PL.pytanie_miejsce]
