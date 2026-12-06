@@ -17,11 +17,11 @@ codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+
 codeFontSize = "0.8rem"
 codeTextColor = "#e4e4e7"
 baseFontSize = 14
-headingFontSizes = ["30px", "22px", "18px", "16px", "14px", "12px"]
+headingFontSizes = ["38px", "22px", "18px", "16px", "14px", "12px"]
 headingFontWeights = [700, 600, 600, 500, 500, 500]
 metricValueFontSize = "1.9rem"
 metricValueFontWeight = 700
-paddingTop = "1.5rem"
+paddingTop = "0.25rem"
 redColor = "#e5484d"
 orangeColor = "#f59e0b"
 yellowColor = "#eab308"

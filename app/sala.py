@@ -324,15 +324,17 @@ def liczby_przykladu() -> dict:
 L = liczby_przykladu()
 with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
     with st.container(gap=None):
-        st.markdown("### :red[:material/sos:] SEDNO :gray[· Blackout, brak zasięgu GSM]")
-        st.caption("Telefon wysyła wezwanie przez LoRa: agenci skracają je do sedna, sprawdzają, że nic nie zginęło, "
-                   "a koder ściska do kilkudziesięciu bajtów. Wszystko lokalnie.")
+        st.markdown("# :red[:material/sos:] SEDNO")
+        st.markdown(":gray[**Blackout, brak zasięgu GSM.**] Telefon wysyła wezwanie przez **LoRa**. Lokalni "
+                    "**agenci AI** wyciągają z niego sedno i pilnują, by nie zginął żaden fakt, a nasz "
+                    f"**autorski model kompresji** ściska je z **:red[{L['b0']} B] do :green[{L['b2']} B]**. "
+                    "Zero internetu, wszystko na laptopie.")
     st.metric("Agenci AI", f"-{100 - round(100 * L['b1'] / L['b0'])}%", f"{L['b0']} → {L['b1']} B",
-              delta_color="off", delta_arrow="off", border=True, width=150)
-    st.metric("Koder arytm.", f"-{100 - round(100 * L['b2'] / L['b0'])}%", f"{L['b0']} → {L['b2']} B",
-              delta_color="off", delta_arrow="off", border=True, width=150)
+              delta_color="off", delta_arrow="off", border=True, width=155)
+    st.metric("Autorski koder", f"-{100 - round(100 * L['b2'] / L['b0'])}%", f"{L['b0']} → {L['b2']} B",
+              delta_color="off", delta_arrow="off", border=True, width=155)
     st.metric("Eter LoRa", sek(L["t2"]), f"zamiast {sek(L['t0'])}", delta_color="off", delta_arrow="off",
-              border=True, width=150)
+              border=True, width=155)
 
 c_tel, c_flow, c_op = st.columns([1.0, 1.35, 1.15], gap="large")
 
@@ -436,7 +438,7 @@ with c_flow:
             st.code(L["hex"], language=None, wrap_lines=True)
             st.progress(1.0, text=f"Zwykły tekst · {L['b0']} B · {sek(L['t0'])} w eterze")
             st.progress(L["b1"] / L["b0"], text=f"Po agentach · {L['b1']} B")
-            st.progress(L["b2"] / L["b0"], text=f"Po koderze · {L['b2']} B · {sek(L['t2'])} w eterze")
+            st.progress(L["b2"] / L["b0"], text=f"Po autorskim koderze · {L['b2']} B · {sek(L['t2'])} w eterze")
 
 # RIGHT: the single operator
 with c_op:
