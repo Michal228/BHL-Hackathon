@@ -90,13 +90,39 @@ def _next_nr() -> int:
     return nr
 
 
+_model_ac: str | None = None  # None = not tried yet, "" = loaded, otherwise the reason it failed
+
+
+def wczytaj_model_ac() -> str:
+    """Load A's arithmetic model once (path + SHA from config.yaml). Returns "" or why it failed."""
+    global _model_ac
+    if _model_ac is None:
+        try:
+            from sedno.common.arith import configure_model
+            from sedno.common.llm import ROOT, config
+
+            cfg = config()
+            sha = str(cfg.get("ac_model_sha") or "")
+            if not sha:
+                raise RuntimeError("brak ac_model_sha w config.yaml")
+            configure_model(ROOT / cfg.get("ac_model", "resources/ac_model.json"), sha)
+            _model_ac = ""
+        except Exception as e:  # missing module, file, SHA mismatch, wrong format
+            _model_ac = f"{type(e).__name__}: {e}"
+    return _model_ac
+
+
 def encode_packet(m: Wiadomosc) -> tuple[bytes, str]:
-    """Packet bytes from A's codec; until it lands, an honest stand-in (4 B header + UTF-8)."""
-    try:
-        from sedno.common.codec import encode  # A's module
-        return encode(m), "kodek AC"
-    except ImportError:
-        return b"\0" * 4 + m.tekst.encode("utf-8"), "atrapa kodeka: nagłówek + UTF-8"
+    """Packet bytes from A's codec; if it cannot run, an honest stand-in (4 B header + UTF-8)."""
+    blad = wczytaj_model_ac()
+    if not blad:
+        try:
+            from sedno.common.codec import encode  # A's module
+
+            return encode(m), "kodek AC"
+        except Exception as e:
+            blad = f"{type(e).__name__}: {e}"
+    return b"\0" * 4 + m.tekst.encode("utf-8"), f"atrapa kodeka: nagłówek + UTF-8 ({blad})"
 
 
 # --- markdown builders (pure, tested) ---------------------------------------------------------
@@ -171,6 +197,7 @@ class NodeAgent:
         self.odpowiedzi: list[Wiadomosc] = []     # all service replies
         self.nowe: list[Wiadomosc] = []           # not yet shown to the operator
         self.wyslane: list[dict] = []             # stats of sent calls (this process)
+        wczytaj_model_ac()  # the link decodes incoming packets with the same model
         self.link = make_link(WEZEL)
         self.link.on_receive(self._on_receive)
         self._ids = itertools.count(1)

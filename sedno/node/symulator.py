@@ -254,7 +254,9 @@ def wynik(msg: dict) -> None:
                   delta_color="off", border=True)
         st.metric("Czas agentów", sek(w.czasy.get("razem", 0)), border=True)
     if "atrapa" in kodek:
-        st.caption(f"Pakiet: {kodek} (kodek arytmetyczny od A jeszcze niepodłączony, bajty zawyżone).")
+        st.caption(f"Pakiet: {kodek}. Kodek arytmetyczny nie zadziałał, więc bajty są zawyżone.")
+    else:
+        st.caption("Pakiet: kodek arytmetyczny od A (model z config.yaml).")
 
     fakty_tab, warianty_tab, czas_tab, karta_tab = st.tabs(
         [":material/checklist: Fakty", ":material/content_cut: Warianty", ":material/timeline: Oś czasu",

@@ -4,5 +4,6 @@ rundy_max: 2
 eter: {port_wezel: 7001, port_sztab: 7002, http: 7070, tryb: lora}
 sztab_api: 127.0.0.1:8090
 panel: 8070
-ac_model_sha: ""
+ac_model: examples/arithmetic/ac_model.json   # demo model from A, until the trained one lands
+ac_model_sha: 6b7c8103a5e63eaa2e7e62c82a052da07f8deca5e6154fa0a47c59c9e973a647
 llm_options: {num_ctx: 4096, num_gpu: 99}
