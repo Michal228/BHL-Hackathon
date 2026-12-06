@@ -69,5 +69,11 @@ def has_negation(text: str) -> bool:
     return any(fold(word) in negations or is_negative_word(word) for word in tokens(text))
 
 
+def has_negative_meaning(text: str) -> bool:
+    """Words that carry the negation in their meaning: "uwięzieni" = "nie mogą wyjść"."""
+    stems = tuple(fold(stem) for stem in language().przeczenie_w_znaczeniu)
+    return bool(stems) and any(fold(word).startswith(stems) for word in tokens(text))
+
+
 def zgubiona_negacja(fakt: str, fragment: str) -> bool:
-    return has_negation(fakt) and not has_negation(fragment)
+    return has_negation(fakt) and not (has_negation(fragment) or has_negative_meaning(fragment))

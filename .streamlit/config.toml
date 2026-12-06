@@ -1,0 +1,37 @@
+# SEDNO: dark, calm, one emergency accent (based on the skill's "minimal" template)
+[theme]
+base = "dark"
+primaryColor = "#e5484d"
+backgroundColor = "#111113"
+secondaryBackgroundColor = "#1c1c20"
+codeBackgroundColor = "#1c1c20"
+textColor = "#f4f4f5"
+linkColor = "#ff8589"
+borderColor = "#2e2e33"
+showWidgetBorder = false
+showSidebarBorder = false
+baseRadius = "10px"
+buttonRadius = "10px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.8rem"
+codeTextColor = "#e4e4e7"
+baseFontSize = 14
+headingFontSizes = ["38px", "22px", "18px", "16px", "14px", "12px"]
+headingFontWeights = [700, 600, 600, 500, 500, 500]
+metricValueFontSize = "1.9rem"
+metricValueFontWeight = 700
+paddingTop = "0.25rem"
+redColor = "#e5484d"
+orangeColor = "#f59e0b"
+yellowColor = "#eab308"
+greenColor = "#22c55e"
+blueColor = "#6366f1"
+violetColor = "#8b5cf6"
+
+[theme.sidebar]
+backgroundColor = "#09090b"
+secondaryBackgroundColor = "#18181b"
+codeBackgroundColor = "#18181b"
+textColor = "#f4f4f5"
+borderColor = "#27272a"

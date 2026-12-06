@@ -325,3 +325,22 @@ def test_translation_uses_the_working_language_only_for_this_run(monkeypatch, tr
     assert {code for _, code in calls[1:]} == ({"en"} if translation_succeeds else {"pl"})
     assert events[1]["faza"] == ("koniec" if translation_succeeds else "blad")
     assert ("tlumacz" in result.czasy) == translation_succeeds
+
+
+
+def test_negation_in_meaning_and_shared_quotes():
+    """Real case (flagship demo call): 'ludzie uwięzieni' = 'ludzie nie mogą wyjść'; 'seniorka na wózku'
+    proves both 'starsza pani' facts."""
+    assert not shrink.zgubiona_negacja("ludzie nie mogą wyjść", "ludzie uwięzieni")
+    assert shrink.zgubiona_negacja("nie mają agregatu", "agregat")
+    assert shrink.zgubiona_negacja("w samochodzie nikogo nie ma", "ktoś w środku")
+    oceny = [{"fakt": "w autobusie starsza pani", "ocena": "zachowany", "fragment": "seniorka na wózku"},
+             {"fakt": "starsza pani na wózku", "ocena": "zachowany", "fragment": "seniorka na wózku"}]
+    shrink.przypisz_dowody(oceny)
+    assert [o["ocena"] for o in oceny] == ["zachowany", "zachowany"]
+
+
+def test_punctuation_does_not_make_a_variant_longer():
+    org = "profesor politechnika warszawska chyba zemdlał mamy wykład programowania"
+    warianty = {"krotki": "politechnika warszawska, profesor chyba zemdlał."}
+    assert shrink.wybierz(warianty, {"krotki": []}, org) == "krotki"

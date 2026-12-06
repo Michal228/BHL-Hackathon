@@ -35,9 +35,12 @@ def cytat_jest_w_skrocie(fragment: str, skrot: str, prog: float = 0.6) -> bool:
 
 
 def _other_fact_claims_quote(ratings: list[dict], index: int, quote_stems: set[str]) -> bool:
+    own_fact = _content_stems(ratings[index]["fakt"])
     return any(
         other_index != index
         and other["ocena"] == "zachowany"
+        # two facts about the same thing ("starsza pani" / "starsza pani na wózku") may share a quote
+        and not own_fact & _content_stems(other["fakt"])
         and quote_stems & _content_stems(other["fragment"])
         and quote_stems & _content_stems(other["fakt"])
         for other_index, other in enumerate(ratings)

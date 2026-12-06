@@ -2,7 +2,7 @@
 
 from sedno.agents.jezyk import aktywny as language
 
-from .text import slowa
+from .text import tokens, slowa
 
 WARIANTY = ("zwiezly", "krotki", "minimalny")
 
@@ -21,6 +21,11 @@ def problemy(oceny: list[dict], dodane: list[str], pomocnicze: set[str] | None =
     return failures + [f"dodane: {addition}" for addition in dodane]
 
 
+def _length(text: str) -> int:
+    """Length without punctuation: commas and full stops make a short text clearer, not longer."""
+    return len(" ".join(tokens(text)))
+
+
 def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: str = "",
             zbedne: dict[str, list[str]] | None = None) -> str | None:
     """Prefer variants without noise, then fewer words and characters, then later variants.
@@ -31,7 +36,7 @@ def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: st
     if oryginal:
         original_words = slowa(oryginal)
         accepted = [name for name in accepted
-                    if len(warianty[name]) < len(oryginal) and slowa(warianty[name]) <= original_words]
+                    if _length(warianty[name]) < _length(oryginal) and slowa(warianty[name]) <= original_words]
     if not accepted:
         return None
 

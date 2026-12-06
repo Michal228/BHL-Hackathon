@@ -1,6 +1,7 @@
 """Human-readable headquarters views and input aliases for Air."""
 
 import re
+import time
 
 from .models import HQError, Priority, Role
 
@@ -44,12 +45,81 @@ def services_text(services) -> str:
     return ", ".join(NAMES[service] for service in services) or "brak przydziału"
 
 
+ICONS = {Role.PSP: "🚒", Role.PRM: "🚑", Role.POL: "🚓"}
+
+
+def _minutes(value: float | None) -> str:
+    if value is None:
+        return "–"
+    return "teraz" if value < 1 else f"{value:.0f} min"
+
+
+def _where(case: dict) -> str:
+    return case.get("place") or " ".join(str(case.get("text", "")).split()[:4]) + "…"
+
+
 def queue_text(cases: list[dict]) -> str:
-    lines = ["**Kolejka zgłoszeń**"]
+    """Undecided first, then red, yellow, green; inside a colour: who waits longest goes first."""
+    lines = ["**Kolejka zgłoszeń** (najpierw czekające na decyzję, potem 🔴 🟡 🟢, w kolorze: najdłużej czekające)"]
+    now = time.time()
     for case in cases:
-        priority = COLORS.get(case["priority"], "Do decyzji")
-        lines.append(f"- #{case['id']} · {priority} · {services_text(case['services'])}")
+        priority = COLORS.get(case["priority"], "⚪ Do decyzji")
+        waiting = _minutes((now - case["received_at"]) / 60) if case.get("received_at") else "–"
+        lines.append(f"- #{case['id']} · {priority} · {_where(case)} · czeka {waiting} · "
+                     f"{services_text(case['services'])}")
+    if cases:
+        lines.append("\nNapisz np. „otwórz 3” albo od razu „3 czerwony straż i pogotowie”.")
     return "\n".join(lines) if cases else "Kolejka jest pusta."
+
+
+def _ago(value: float | None) -> str:
+    if value is None:
+        return "–"
+    return "przed chwilą" if value < 1 else f"{value:.0f} min temu"
+
+
+def board_text(board: dict, service: Role | None = None) -> str:
+    """Situation board for the jury: who goes where, since when, and what came back."""
+    by = board["by_priority"]
+    svc = board["by_service"]
+    lines = [
+        "**Tablica sytuacji**",
+        f"⚪ do decyzji: {board['waiting_for_decision']} · 🔴 {by.get(str(Priority.RED), 0)} · "
+        f"🟡 {by.get(str(Priority.YELLOW), 0)} · 🟢 {by.get(str(Priority.GREEN), 0)}",
+        f"🚒 Straż: {svc.get('PSP', 0)} · 🚑 Pogotowie: {svc.get('PRM', 0)} · 🚓 Policja: {svc.get('POL', 0)}",
+        "",
+    ]
+    cases = board["cases"]
+    if service:
+        cases = [c for c in cases if any(x["service"] == service for x in c["services"])]
+        lines.append(f"Tylko: {ICONS[service]} {NAMES[service]}")
+    for c in cases:
+        color = COLORS.get(c["priority"], "⚪ Do decyzji")
+        if not c["priority"] and c.get("proposed"):
+            color += f" (agent proponuje {COLORS[c['proposed']]})"
+        head = f"- **#{c['id']}** · {color} · {_where(c)} · czeka {_minutes(c['waiting_min'])}"
+        if c.get("decision_after_min") is not None:
+            d = c["decision_after_min"]
+            head += " · decyzja w " + ("< 1 min" if d < 1 else f"{d:.0f} min")
+        lines.append(head)
+        for s_ in c["services"]:
+            reply = STATUSES.get(s_["reply"], "") if s_["reply"] else "bez odpowiedzi"
+            lines.append(f"  - {ICONS[s_['service']]} {NAMES[s_['service']]} · przydzielona "
+                         f"{_ago(s_['assigned_min_ago'])} · {reply}")
+    return "\n".join(lines) if cases else "Brak aktywnych zgłoszeń."
+
+
+def board_context(board: dict) -> str:
+    """Compact plain-text board: the only source the model may use to answer questions."""
+    out = [f"Do decyzji: {board['waiting_for_decision']}. Priorytety: {board['by_priority']}. "
+           f"Służby (liczba spraw): {board['by_service']}."]
+    for c in board["cases"]:
+        services = "; ".join(f"{NAMES[s_['service']]} od {s_['assigned_min_ago']} min, "
+                             f"odpowiedź: {STATUSES.get(s_['reply'], 'brak') if s_['reply'] else 'brak'}"
+                             for s_ in c["services"]) or "brak przydziału"
+        out.append(f"#{c['id']}: priorytet {c['priority'] or 'do decyzji'}, miejsce {c.get('place') or 'nieznane'}, "
+                   f"czeka {c['waiting_min']} min, treść: {c['text'][:120]}, służby: {services}")
+    return "\n".join(out)
 
 
 def detail_text(case: dict) -> str:

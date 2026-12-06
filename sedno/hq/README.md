@@ -7,8 +7,11 @@ W katalogu repozytorium użyj interpretera z zależnościami projektu. Jeśli mo
 1. Uruchom `python -m sedno.sim.eter --mode dobry`.
 2. W drugim terminalu uruchom `python -m sedno.hq.daemon`.
 3. Uruchom `python scripts/gen_acp_json.py`. W Air otwórz **Manage Agents → Edit acp.json**, dopisz wygenerowane wpisy do `agent_servers` i zrestartuj IDE.
-4. Otwórz **SEDNO Węzeł**, wpisz fikcyjne zgłoszenie i zatwierdź nadanie. W **SEDNO Operator** użyj `/kolejka` i `/zgloszenie <id>`. Wybór koloru zatwierdza widoczną listę służb. Żeby ją zmienić, wybierz **Anuluj**, użyj `/sluzby PSP PRM` lub wpisz np. „dodaj policję”, a potem wybierz `/zatwierdz`.
-5. W oknie przydzielonej służby użyj `/zgloszenie <id>`, wpisz tekst odpowiedzi i zatwierdź widoczny podgląd. Sprawdź `/odpowiedzi` na węźle i `/nowe` w oknie innej przydzielonej służby. Aby sprawdzić pracę z opóźnieniami i stratami, uruchom eter w trybie `lora`.
+4. Otwórz **SEDNO Węzeł**, wpisz zgłoszenie z adresem i zatwierdź nadanie.
+5. W **SEDNO Operator** pisz zwyczajnie: „pokaż kolejkę”, „otwórz 1” (propozycja agenta i okno zgody) albo
+   od razu „1 czerwony straż i pogotowie”, potem „kto gdzie jedzie” i „odpowiedz jako pogotowie: karetka za
+   10 minut”. Odpowiedź pojawi się na węźle (blok 🆕 albo `/odpowiedzi`). Tryb `lora` eteru pokazuje pracę z
+   opóźnieniami i stratami.
 
 Przy niedostępnej Ollamie operator wybiera służby poleceniem `/sluzby` i kolor poleceniem `/priorytet <id> <kolor>`. Skracacz odpowiedzi może wtedy przygotować do zatwierdzenia oryginał. Po restarcie centrali zgłoszenia i przydziały pozostają w bazie. Centrala oznacza rozpoczęte, niepotwierdzone wysyłki jako niepotwierdzone i czeka na decyzję dyspozytora.
 
@@ -21,3 +24,37 @@ Baza jest domyślnie pod `var/hq/sedno.sqlite3`, a `SEDNO_VAR` pozwala uruchomi�
 ```text
 python -m pytest -q tests/test_hq.py tests/test_hq_acp.py
 ```
+
+## Jeden operator
+
+Centrala ma jednego agenta: **SEDNO Operator** (`sedno.hq.acp_server`). Operator zarządza wszystkim:
+kolejką, propozycją Agenta Operatora (priorytet, służby, miejsce), zatwierdzeniem, tablicą sytuacji i
+odpowiedziami do węzła. Straż, Pogotowie i Policja są celami przydziału w bazie, a nie osobnymi agentami.
+Operator odpowiada węzłowi w imieniu przydzielonej służby („odpowiedz jako pogotowie: …”), a odpowiedź
+przechodzi przez ten sam Skracacz i Weryfikator co wezwanie. W Air są więc tylko dwa wpisy:
+`SEDNO Węzeł` i `SEDNO Operator` (`python scripts/gen_acp_json.py`).
+
+## Rozmowa zamiast poleceń
+
+Z każdą rolą można pisać zwykłymi zdaniami. Polecenia ze slashem zostają jako skróty.
+Najpierw działają szybkie reguły (`rozmowa.py`), a model tylko wtedy, gdy reguły nie zrozumieją zdania.
+
+| Operator pisze | Co się dzieje |
+|---|---|
+| „pokaż kolejkę” | kolejka: najpierw do decyzji, potem 🔴 🟡 🟢, w kolorze najdłużej czekające |
+| „otwórz 3” | zgłoszenie z propozycją Agenta Operatora i oknem zatwierdzenia |
+| „3 czerwony straż i pogotowie” | pełna decyzja jednym zdaniem: wymienione służby zastępują propozycję, potem okno zgody |
+| „dodaj policję”, „bez straży”, „to żółte” | edycja bieżącego szkicu; okno zgody dopiero po „zatwierdź” |
+| „kto gdzie jedzie”, „gdzie jedzie policja?” | tablica sytuacji (cała albo dla jednej służby) |
+| „ile czeka na decyzję?”, „ile ma straż?” | liczby prosto z bazy, nie z modelu |
+| „co z respiratorem na Oboźnej?” | odpowiedź Agenta Operatora oparta wyłącznie na tablicy, z dosłownym cytatem zgłoszenia |
+
+| „odpowiedz: karetka za 10 minut”, „odpowiedz jako policja: …” | odpowiedź do węzła przez Skracacz i Weryfikator, z podglądem i zgodą |
+
+## Kontekst w bazie
+
+Migracja dodaje do istniejących baz, bez utraty danych: czas każdego zdarzenia (`events.at`), miejsce
+zdarzenia wyciągane przez Agenta Operatora (`cases.place`) i czas przydziału służby
+(`assignments.assigned_at`). Na tej podstawie `/board` (polecenie `/tablica`) pokazuje dla każdego
+zgłoszenia: priorytet albo propozycję agenta, miejsce, czas oczekiwania, czas do decyzji oraz każdą
+przydzieloną służbę z czasem przydziału i stanem jej odpowiedzi.

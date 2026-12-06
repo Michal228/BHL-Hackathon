@@ -1,30 +1,342 @@
-"""Headquarters ACP entrypoint, shared by the operator and the three services."""
+"""SEDNO Operator: the single headquarters agent in JetBrains Air (ACP over stdio).
+
+One operator manages everything: the queue, the agent's proposal (priority + services), approval,
+the situation board, and replies to the help point on behalf of the assigned service. Straż,
+Pogotowie and Policja are assignment targets, not separate agents. Plain sentences work
+("3 czerwony straż i pogotowie", "kto gdzie jedzie", "odpowiedz: karetka za 10 minut");
+slash commands remain as shortcuts.
+"""
 
 import asyncio
 import logging
-import os
+from dataclasses import dataclass, replace
+from itertools import count
 from uuid import uuid4
 
 from acp import PROTOCOL_VERSION, InitializeResponse, NewSessionResponse, PromptResponse, run_agent
-from acp.schema import AgentCapabilities, AvailableCommand, AvailableCommandsUpdate, Implementation
+from acp.schema import (
+    AgentCapabilities, AgentMessageChunk, AvailableCommand, AvailableCommandsUpdate, ContentToolCallContent,
+    Implementation, PermissionOption, TextContentBlock, ToolCallProgress, ToolCallStart, ToolCallUpdate,
+)
 from acp.stdio import stdio_streams
 
 from sedno.agents.operator import OperatorAgent
-from sedno.agents.sluzba import ServiceAgent
+from sedno.agents.shrink import skroc, slowa
+from sedno.common import codec
+from sedno.common.llm import LLMError
+from sedno.common.models import Sluzba, Typ, Wiadomosc
+from sedno.common.stats import karta, staty
 
-from .acp_operator import COMMANDS as OPERATOR_COMMANDS
-from .acp_operator import OperatorChat
-from .acp_service import COMMANDS as SERVICE_COMMANDS
-from .acp_service import ServiceChat
-from .acp_session import Chat
 from .client import HeadquartersClient
-from .models import HQError, Role
-from .presentation import NAMES, event_text, queue_text
+from .models import HQError, Priority, Role
+from .presentation import (
+    COLORS, NAMES, STATUSES, board_context, board_text, detail_text, event_text, parse_priority, parse_service,
+    queue_text, quote, services_text,
+)
+from .rozmowa import policz, rozpoznaj, z_modelu
 from .settings import api_address, configure_codec
 
 LOG = logging.getLogger(__name__)
+
+
+def _text(text):
+    return TextContentBlock(type="text", text=text)
+
+
+def _content(text):
+    return [ContentToolCallContent(type="content", content=_text(text))]
+
+
+class Chat:
+    def __init__(self, connection, session_id):
+        self.connection = connection
+        self.session_id = session_id
+        self.cursor = 0
+        self.case_id = None
+        self.lock = asyncio.Lock()
+        self.turn = None
+        self.ids = count(1)
+
+    async def update(self, update):
+        await self.connection.session_update(session_id=self.session_id, update=update)
+
+    async def say(self, text):
+        await self.update(AgentMessageChunk(session_update="agent_message_chunk", content=_text(text + "\n\n")))
+
+    async def start_tool(self, title, *, kind="think"):
+        tool_id = f"t{next(self.ids)}"
+        await self.update(ToolCallStart(
+            session_update="tool_call", tool_call_id=tool_id, title=title, kind=kind, status="in_progress",
+        ))
+        return tool_id
+
+    async def finish_tool(self, tool_id, title, text, *, ok=True):
+        await self.update(ToolCallProgress(
+            session_update="tool_call_update", tool_call_id=tool_id, title=title,
+            status="completed" if ok else "failed", content=_content(text) if text else None,
+        ))
+
+    async def permission(self, title, text, choices):
+        tool_id = f"t{next(self.ids)}"
+        await self.update(ToolCallStart(session_update="tool_call", tool_call_id=tool_id,
+                                        title=title, kind="other", status="pending", content=_content(text)))
+        options = [PermissionOption(option_id=option, name=name, kind="allow_once") for option, name in choices]
+        options.append(PermissionOption(option_id="cancel", name="Anuluj", kind="reject_once"))
+        try:
+            response = await self.connection.request_permission(
+                session_id=self.session_id, options=options,
+                tool_call=ToolCallUpdate(tool_call_id=tool_id, title=title, status="pending", content=_content(text)),
+            )
+        except asyncio.CancelledError:
+            await self.finish_tool(tool_id, title, "Anulowano.", ok=False)
+            raise
+        outcome = response.outcome
+        option = getattr(outcome, "option_id", None) if outcome.outcome == "selected" else None
+        selected = next((name for value, name in choices if value == option), None)
+        await self.finish_tool(tool_id, title, selected or "Anulowano.", ok=selected is not None)
+        return option if selected is not None else None
+
+
+OPERATOR_COMMANDS = {
+    "odpowiedz": "Odpowiedz węzłowi w imieniu przydzielonej służby: /odpowiedz <tekst>",
+    "priorytet": "Ustaw sugerowany kolor: /priorytet <id> <kolor>",
+    "sluzby": "Wybierz służby: /sluzby <PSP|PRM|POL> ...",
+    "zatwierdz": "Otwórz okno zatwierdzenia bieżącego przydziału",
+}
+
+
+@dataclass
+class DecisionDraft:
+    case_id: int
+    revision: int
+    priority: Priority | None
+    services: list[Role]
+    proposal_id: int | None
+
+
+class OperatorChat:
+    def __init__(self, chat, client, agent):
+        self.chat, self.client, self.agent = chat, client, agent
+        self.draft = None
+
+    async def open(self, case, *, auto_approve=True):
+        await self.chat.say(detail_text(case))
+        proposal = case["proposal"]
+        if case["priority"] is None and proposal is None:
+            proposal = await self._suggest(case)
+        current = case if case["priority"] else proposal or case
+        self.draft = DecisionDraft(case["id"], case["revision"], current["priority"],
+                                   list(current["services"]), proposal["id"] if proposal and not case["priority"] else None)
+        if not case["priority"] and proposal:
+            await self.chat.say(f"**Propozycja** · {COLORS[proposal['priority']]} · "
+                                f"{services_text(proposal['services'])}\n\n{proposal['reason']}")
+            if auto_approve:
+                await self.approve()
+            else:
+                await self.chat.say("Możesz zmienić propozycję zwykłym zdaniem (np. „dodaj policję”, „to żółte”) "
+                                    "albo napisać „zatwierdź”.")
+
+    async def _suggest(self, case):
+        tool = await self.chat.start_tool("🤖 Agent Operatora")
+        try:
+            proposal, elapsed = await self.agent.propose(case["text"])
+            proposal = await self.client.request("propose", case_id=case["id"], **proposal)
+            # the board shows "where" from now on; the propose response does not carry the place
+        except LLMError:
+            await self.chat.finish_tool(
+                tool, "🤖 Agent Operatora", "Propozycja niedostępna.", ok=False,
+            )
+            await self.chat.say("Wybierz służby poleceniem /sluzby i kolor poleceniem /priorytet.")
+            return None
+        except (HQError, asyncio.CancelledError):
+            await self.chat.finish_tool(tool, "🤖 Agent Operatora", "Przerwano propozycję.", ok=False)
+            raise
+        await self.chat.finish_tool(tool, f"🤖 Agent Operatora · {elapsed:.1f} s", proposal["reason"])
+        return proposal
+
+    async def approve(self):
+        draft = self._current()
+        if not draft.services:
+            await self.chat.say("Najpierw wybierz co najmniej jedną służbę poleceniem /sluzby.")
+            return
+        colors = list(Priority)
+        if draft.priority:
+            colors.remove(draft.priority)
+            colors.insert(0, draft.priority)
+        selected = await self.chat.permission(
+            f"Zatwierdź przydział #{draft.case_id}", f"Służby: {services_text(draft.services)}",
+            [(color, COLORS[color]) for color in colors],
+        )
+        if selected is None:
+            await self.chat.say("Przydział bez zmian. Możesz edytować propozycję i użyć /zatwierdz.")
+            return
+        await self.client.request("decide", case_id=draft.case_id, priority=selected,
+                                  services=draft.services, revision=draft.revision, proposal_id=draft.proposal_id)
+        self.draft = None
+        await self.chat.say(f"Zatwierdzono #{draft.case_id} · {COLORS[selected]} · {services_text(draft.services)}.")
+
+    def _current(self):
+        if not self.draft:
+            raise HQError(400, "Najpierw otwórz zgłoszenie poleceniem /zgloszenie <id>.")
+        return self.draft
+
+    async def handle(self, command, args):
+        if command == "priorytet" and len(args) == 2:
+            case_id = int(args[0].removeprefix("#"))
+            color = parse_priority(args[1])
+            if not self.draft or self.draft.case_id != case_id:
+                # The explicit color should take precedence over a fresh model suggestion.
+                case = await self.client.request("detail", case_id=case_id)
+                self.chat.case_id = case_id
+                proposal = case["proposal"]
+                suggested_services = proposal["services"] if proposal and not case["priority"] else []
+                proposal_id = proposal["id"] if proposal and not case["priority"] else None
+                self.draft = DecisionDraft(case_id, case["revision"], color,
+                                           case["services"] or suggested_services, proposal_id)
+            self.draft.priority = color
+            await self.approve()
+        elif command == "sluzby" and args:
+            self._current().services = sorted({parse_service(word) for word in args})
+            await self.chat.say(f"Służby do zatwierdzenia · {services_text(self.draft.services)}.")
+        elif command == "zatwierdz" and not args:
+            await self.approve()
+        elif command == "odpowiedz" and args:
+            await self.reply(" ".join(args))
+        else:
+            await self.chat.say("Polecenia operatora: /kolejka, /zgloszenie, /priorytet, /sluzby, /zatwierdz.")
+
+
+    # natural language -------------------------------------------------------------------------
+    async def converse(self, text):
+        """Plain sentences instead of slash commands. Rules first; the model only when they fail."""
+        intent = rozpoznaj(text, Role.OPER)
+        if intent.akcja == "nieznane":
+            try:
+                board = await self.client.request("board")
+                intent = z_modelu(await self.agent.intent(text, board_context(board)))
+            except LLMError:
+                pass
+        akcja = intent.akcja
+        if akcja == "kolejka":
+            await self.chat.say(queue_text(await self.client.request("queue")))
+        elif akcja == "tablica" or akcja == "statystyki":
+            service = intent.dodaj[0] if len(intent.dodaj) == 1 else None
+            await self.chat.say(board_text(await self.client.request("board"), service=service))
+        elif akcja == "otworz" and intent.zgloszenie:
+            await self._open_id(intent.zgloszenie)
+        elif akcja == "decyzja":
+            await self._decision(intent)
+        elif akcja == "zatwierdz":
+            if intent.zgloszenie and (not self.draft or self.draft.case_id != intent.zgloszenie):
+                await self._open_id(intent.zgloszenie, auto_approve=False)
+            await self.approve()
+        elif akcja == "pytanie":
+            await self._question(text)
+        elif akcja == "odpowiedz":
+            await self.reply(intent.tresc, service=intent.dodaj[0] if len(intent.dodaj) == 1 else None)
+        elif akcja == "nowe":
+            await self.chat.say("To wszystko, co nowego od ostatniej wiadomości.")
+        else:
+            await self.chat.say(
+                "Nie rozumiem. Możesz pisać zwyczajnie, np.: „pokaż kolejkę”, „otwórz 3”, "
+                "„3 czerwony straż i pogotowie”, „dodaj policję”, „zatwierdź”, „kto gdzie jedzie”, "
+                "„co z pogotowiem?”.")
+
+    async def _open_id(self, case_id, *, auto_approve=True):
+        case = await self.client.request("detail", case_id=case_id)
+        self.chat.case_id = case_id
+        await self.open(case, auto_approve=auto_approve)
+
+    async def _decision(self, intent):
+        numbered = intent.zgloszenie is not None
+        if numbered and (not self.draft or self.draft.case_id != intent.zgloszenie):
+            await self._open_id(intent.zgloszenie, auto_approve=False)
+        draft = self._current()
+        if numbered and intent.dodaj:
+            # "2 żółty policja i karetka" is a full decision: the named services replace the proposal
+            draft.services = sorted(set(intent.dodaj) - set(intent.usun))
+        elif intent.dodaj or intent.usun:
+            draft.services = sorted((set(draft.services) | set(intent.dodaj)) - set(intent.usun))
+        if intent.priorytet:
+            draft.priority = intent.priorytet
+        color = COLORS.get(draft.priority, "kolor do wyboru")
+        if numbered or intent.zatwierdz:
+            await self.approve()  # a full decision ("3 czerwony straż") goes straight to the consent dialog
+        else:
+            await self.chat.say(f"Do zatwierdzenia #{draft.case_id} · {color} · {services_text(draft.services)}. "
+                                "Napisz „zatwierdź”, gdy gotowe.")
+
+    async def _question(self, text):
+        board = await self.client.request("board")
+        fakt = policz(text, board)
+        if fakt:  # numbers come from the database, never from the model
+            await self.chat.say(fakt)
+            return
+        tool = await self.chat.start_tool("🤖 Agent Operatora: sprawdzam tablicę sytuacji")
+        try:
+            answer = await self.agent.answer(text, board_context(board))
+        except LLMError:
+            await self.chat.finish_tool(tool, "🤖 Agent Operatora", "Model niedostępny.", ok=False)
+            await self.chat.say(board_text(board))
+            return
+        await self.chat.finish_tool(tool, "🤖 Agent Operatora · odpowiedź z bazy", answer)
+        await self.chat.say(answer or board_text(board))
+
+    # reply to the help point -------------------------------------------------------------------
+    async def reply(self, text, *, service=None):
+        """The operator answers the help point on behalf of an assigned service, through the same
+        Skracacz + Weryfikator as the node, with a preview and explicit consent."""
+        case_id = self.chat.case_id or (self.draft.case_id if self.draft else None)
+        if case_id is None:
+            await self.chat.say("Najpierw otwórz zgłoszenie, np. „otwórz 3”.")
+            return
+        case = await self.client.request("detail", case_id=case_id)
+        if not case["services"]:
+            await self.chat.say(f"#{case_id} nie ma jeszcze przydziału. Najpierw zatwierdź służby.")
+            return
+        service = service if service in case["services"] else case["services"][0]
+        from sedno.node.acp_server import opis_kroku, tabela_faktow, tytul_kroku
+
+        tools = {}
+
+        async def progress(event):
+            key = event["krok"], event.get("runda", 1)
+            title = tytul_kroku(event)
+            if event["faza"] == "start":
+                tools[key] = await self.chat.start_tool(title)
+                return
+            tool = tools.pop(key, None) or await self.chat.start_tool(title)
+            if "s" in event:
+                title += f" · {event['s']:.1f} s"
+            await self.chat.finish_tool(tool, title, opis_kroku(event), ok=event["faza"] != "blad")
+
+        try:
+            result = await skroc(text, on_event=progress)
+        finally:
+            for tool in tools.values():
+                await self.chat.finish_tool(tool, "Przerwano", "", ok=False)
+        if result.wariant != "oryginal" and slowa(result.skrot) > 62:
+            result = replace(result, skrot=result.oryginal, wariant="oryginal")
+        message = Wiadomosc(Typ.ODP, case["wezel"], case["nr"], result.skrot, Sluzba[service],
+                            result.wariant == "oryginal")
+        packet_stats = staty(result, codec.encode(message))
+        size = packet_stats["pakiet"]["bajty"]
+        await self.chat.say(f"**Odpowiedź do #{case_id} · jako {NAMES[service]}**\n\n{quote(result.skrot)}\n\n"
+                            f"**Fakty**\n\n{tabela_faktow(result)}\n\n{quote(karta(packet_stats))}")
+        selected = await self.chat.permission(
+            f"Wysłać odpowiedź do #{case_id} ({size} B)?", result.skrot, [("send", "Wyślij")])
+        if selected is None:
+            await self.chat.say("Nie wysłano odpowiedzi.")
+            return
+        sent = await self.client.request("reply", case_id=case_id, service=service, token=uuid4().hex,
+                                         text=result.skrot, original=result.wariant == "oryginal",
+                                         stats=packet_stats)
+        await self.chat.say(f"Odpowiedź do #{case_id} ({NAMES[service]}) · {STATUSES[sent['status']]}.")
+
+
 COMMANDS = {
     "kolejka": "Pokaż kolejkę zgłoszeń",
+    "tablica": "Tablica sytuacji: kto gdzie jedzie, od kiedy, z jaką odpowiedzią",
     "zgloszenie": "Otwórz zgłoszenie: /zgloszenie <id>",
     "nowe": "Co nowego od ostatniego odczytu",
 }
@@ -32,6 +344,8 @@ COMMANDS = {
 
 class HeadquartersAgent:
     def __init__(self, role, client, agent):
+        if role != Role.OPER:
+            raise ValueError("Centrala ma jednego agenta: operatora.")
         self.role, self.client, self.agent = role, client, agent
         self.conn = None
         self.sessions = {}
@@ -42,19 +356,15 @@ class HeadquartersAgent:
     async def initialize(self, protocol_version, **_):
         return InitializeResponse(
             protocol_version=PROTOCOL_VERSION, agent_capabilities=AgentCapabilities(load_session=False),
-            agent_info=Implementation(name=f"sedno-{self.role.lower()}", title=f"SEDNO {NAMES[self.role]}",
+            agent_info=Implementation(name=f"sedno-{self.role.lower()}", title=f"SEDNO {"Operator"}",
                                       version="0.1"),
         )
 
     async def new_session(self, cwd, **_):
         session_id = uuid4().hex
         chat = Chat(self.conn, session_id)
-        if self.role == Role.OPER:
-            controller = OperatorChat(chat, self.client, self.agent)
-            commands = {**COMMANDS, **OPERATOR_COMMANDS}
-        else:
-            controller = ServiceChat(chat, self.client, self.agent, self.role)
-            commands = {**COMMANDS, **SERVICE_COMMANDS}
+        controller = OperatorChat(chat, self.client, self.agent)
+        commands = {**COMMANDS, **OPERATOR_COMMANDS}
         self.sessions[session_id] = chat, controller
         update = AvailableCommandsUpdate(
             session_update="available_commands_update",
@@ -107,32 +417,29 @@ class HeadquartersAgent:
                 await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
         elif command == "kolejka":
             await chat.say(queue_text(await self.client.request("queue")))
+        elif command == "tablica":
+            await chat.say(board_text(await self.client.request("board")))
         elif command == "zgloszenie" and rest:
             case_id = int(rest.removeprefix("#"))
             case = await self.client.request("detail", case_id=case_id)
             chat.case_id = case_id
             await controller.open(case)
-        elif command and self.role == Role.OPER:
-            await controller.handle(command, rest.split())
         elif command:
-            await controller.handle(command, rest)
+            await controller.handle(command, rest.split())
         elif not text:
-            await chat.say("Użyj /kolejka, a potem /zgloszenie <id>, żeby otworzyć sprawę.")
-        elif self.role == Role.OPER:
-            await controller.edit(text)
+            await chat.say("Napisz np. „pokaż kolejkę” albo „otwórz 3”.")
+        elif rozpoznaj(text).akcja == "nowe":
+            if not summary:
+                await chat.say("🆕 Nic nowego od ostatniej wiadomości.")
         else:
-            await controller.reply(text)
-
+            await controller.converse(text)
 
 async def main():
     # The Windows ACP transport writes through sys.stdout on every update.
     output_stream, input_stream = await stdio_streams()
-    role = Role(os.getenv("SEDNO_ROLA", "OPER"))
-    if role != Role.OPER:
-        configure_codec()
-    client = HeadquartersClient(api_address(), role)
-    agent = OperatorAgent() if role == Role.OPER else ServiceAgent()
-    await run_agent(HeadquartersAgent(role, client, agent), input_stream, output_stream)
+    configure_codec()  # the operator encodes reply previews
+    await run_agent(HeadquartersAgent(Role.OPER, HeadquartersClient(api_address(), Role.OPER), OperatorAgent()),
+                    input_stream, output_stream)
 
 
 if __name__ == "__main__":

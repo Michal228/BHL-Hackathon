@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -28,12 +29,24 @@ CREATE TABLE IF NOT EXISTS events (
 """
 
 
+# Context columns added later; existing databases are migrated in place (no data loss).
+MIGRATIONS = (
+    ("events", "at", "REAL"),            # when it happened: waiting and response times
+    ("cases", "place", "TEXT"),          # where: extracted by the operator agent
+    ("assignments", "assigned_at", "REAL"),
+)
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as repo:
             repo.connection.executescript(SCHEMA)
+            for table, column, kind in MIGRATIONS:
+                columns = {row[1] for row in repo.connection.execute(f"PRAGMA table_info({table})")}
+                if column not in columns:
+                    repo.connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
     @contextmanager
     def transaction(self, *, write: bool = False):
@@ -96,17 +109,27 @@ class Repository:
 
     def assign(self, case_id, service):
         return bool(self.connection.execute(
-            "INSERT OR IGNORE INTO assignments (case_id, service) VALUES (?, ?)", (case_id, service)
+            "INSERT OR IGNORE INTO assignments (case_id, service, assigned_at) VALUES (?, ?, ?)",
+            (case_id, service, time.time()),
         ).rowcount)
+
+    def assignment_times(self, case_id):
+        return {row[0]: row[1] for row in self.connection.execute(
+            "SELECT service, assigned_at FROM assignments WHERE case_id = ?", (case_id,))}
+
+    def set_place(self, case_id, place):
+        self.connection.execute("UPDATE cases SET place = ? WHERE id = ?", (place, case_id))
 
     def decide(self, case_id, priority, services):
         self.connection.execute(
             "UPDATE cases SET priority = ?, revision = revision + 1 WHERE id = ?", (priority, case_id)
         )
+        previous = self.assignment_times(case_id)  # keep the original time of services that stay
         self.connection.execute("DELETE FROM assignments WHERE case_id = ?", (case_id,))
+        now = time.time()
         self.connection.executemany(
-            "INSERT INTO assignments (case_id, service) VALUES (?, ?)",
-            [(case_id, service) for service in services],
+            "INSERT INTO assignments (case_id, service, assigned_at) VALUES (?, ?, ?)",
+            [(case_id, service, previous.get(service) or now) for service in services],
         )
 
     def bump_revision(self, case_id):
@@ -114,8 +137,8 @@ class Repository:
 
     def event(self, case_id, kind, **data):
         self.connection.execute(
-            "INSERT INTO events (case_id, kind, data) VALUES (?, ?, ?)",
-            (case_id, kind, json.dumps(data, ensure_ascii=False)),
+            "INSERT INTO events (case_id, kind, data, at) VALUES (?, ?, ?, ?)",
+            (case_id, kind, json.dumps(data, ensure_ascii=False), time.time()),
         )
 
     def events(self, *, since=0, case_id=None, service=None):

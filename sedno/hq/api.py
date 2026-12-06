@@ -31,6 +31,7 @@ class HeadquartersHandler(BaseHTTPRequestHandler):
         actions = {
             "/queue": hq.queue, "/detail": hq.detail, "/events": hq.events, "/propose": hq.propose,
             "/decide": hq.decide, "/transfer": hq.transfer, "/reply": hq.send_reply, "/statistics": hq.statistics,
+            "/board": hq.board,
         }
         try:
             if self.path not in actions:
