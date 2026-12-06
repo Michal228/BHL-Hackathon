@@ -32,7 +32,12 @@ SCHEMA_SKRACACZ = {
 }
 SCHEMA_FAKTY = {
     "type": "object",
-    "properties": {"fakty": {"type": "array", "items": {"type": "string"}}},
+    "properties": {"fakty": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"fakt": {"type": "string"},
+                       "rodzaj": {"type": "string", "enum": ["ratunkowy", "prywatny"]}},
+        "required": ["fakt", "rodzaj"],
+    }}},
     "required": ["fakty"],
 }
 SCHEMA_POROWNANIE = {
@@ -188,21 +193,85 @@ async def _emit(on_event: OnEvent, **ev: Any) -> None:
 
 # --- agents -----------------------------------------------------------------------------------
 
-async def skracacz(tekst: str, braki: list[str] | None = None) -> tuple[dict[str, str], float]:
+async def skracacz(tekst: str, braki: list[str] | None = None,
+                   tylko: list[str] | None = None) -> tuple[dict[str, str], float]:
     user = f'Wezwanie: "{_norm(tekst)}"'
-    if braki:
+    if tylko:
+        # positive instruction works better on small models than "remove X"
+        user += ("\n\nNapisz skrót zawierający WYŁĄCZNIE te informacje, nic więcej: "
+                 + "; ".join(tylko) + ".")
+    elif braki:
         user += "\n\nPoprzedni skrót był błędny: " + "; ".join(braki) + ". Popraw to we wszystkich wariantach."
     data, dt = await llm.ask_json(_prompt("skracacz"), user, SCHEMA_SKRACACZ, name="skracacz")
     warianty = {w: _norm(data.get(w, "")) for w in WARIANTY}
     return {w: t for w, t in warianty.items() if t}, dt
 
 
-async def fakty(tekst: str) -> tuple[list[str], float]:
+async def fakty(tekst: str) -> tuple[list[str], float, list[str]]:
+    """(facts the short text must keep, seconds, private facts it should drop)."""
     data, dt = await llm.ask_json(
         _prompt("weryfikator_fakty"), f'Wezwanie: "{_norm(tekst)}"', SCHEMA_FAKTY, name="fakty"
     )
-    out = [_norm(f) for f in data.get("fakty", []) if _norm(f) and not brak_informacji(f)]
-    return list(dict.fromkeys(out)), dt  # drop duplicates, keep order
+    out, prywatne = [], []
+    for item in data.get("fakty", []):
+        if isinstance(item, dict):
+            if item.get("rodzaj") == "prywatny":
+                # private matter with no bearing on the rescue (YouTube, games): should be dropped
+                if _norm(item.get("fakt", "")):
+                    prywatne.append(_norm(item["fakt"]))
+                continue
+            item = item.get("fakt", "")
+        f = _norm(item)
+        if f and not brak_informacji(f) and not zmyslona_niepewnosc(f, tekst) and fakt_z_wezwania(f, tekst):
+            out.append(f)
+    return list(dict.fromkeys(out)), dt, prywatne  # drop duplicates, keep order
+
+
+_OGOLNE = {"osoba", "osoby", "ktoś", "ma", "nie", "wiadomo", "czy", "jest", "są", "był", "była"}
+
+
+def fakt_z_wezwania(fakt: str, oryginal: str) -> bool:
+    """A negation / uncertainty fact must share a meaningful word (stem) with the call.
+
+    Only these are checked: an invented "nie ma potrzeby pomocy" is dangerous, while a positive
+    fact written with a synonym ("ciężarna" for "kobieta w ciąży") must stay guarded.
+    """
+    if not (zgubiona_negacja(fakt, "") or any(m in fakt.lower() for m in _NIEPEWNOSC_FAKT)):
+        return True
+    words = [t for t in _tokens(fakt) if t not in NIEZNACZACE and t not in _OGOLNE
+             and t not in NEGACJE and not t.startswith("nie")]
+    if not words:
+        return True
+    org = {_rdzen(t) for t in _tokens(oryginal)}
+    return any(_rdzen(t) in org for t in words)
+
+
+_NIEPEWNOSC_FAKT = ("nie wiadomo", "prawdopodobnie", "chyba", "może", "możliwe", "nie jest pewne")
+_NIEPEWNOSC_WEZWANIE = ("chyba", "nie wiem", "może", "moze", "jakby", "prawdopodobnie", "nie wiadomo",
+                        "podobno", "nie jestem pew", "wydaje mi się", "wydaje się", "nie widzę", "nie widac",
+                        "nie widać", "albo", "czy ")
+
+
+def zmyslona_niepewnosc(fakt: str, oryginal: str) -> bool:
+    """An uncertainty "fact" when the call expresses no uncertainty at all: invented, drop it."""
+    f, o = fakt.lower(), oryginal.lower()
+    return any(m in f for m in _NIEPEWNOSC_FAKT) and not any(m in o for m in _NIEPEWNOSC_WEZWANIE)
+
+
+_PRYWATNE_OGOLNE = {"zgłaszający", "zgłaszająca", "chce", "chcę", "może", "mogę", "aby", "żeby", "swoich",
+                    "swój", "osoba", "on", "ona", "się", "wrócił", "wróciło"}
+
+
+def zbedne_tresci(skrot: str, prywatne: list[str]) -> list[str]:
+    """Private facts (YouTube, games) whose content words still appear in the short text."""
+    sk = {_rdzen(t) for t in _tokens(skrot)}
+    out = []
+    for p in prywatne:
+        words = [t for t in _tokens(p) if t not in NIEZNACZACE and t not in _PRYWATNE_OGOLNE
+                 and t not in NEGACJE]
+        if any(_rdzen(t) in sk for t in words):
+            out.append(p)
+    return out
 
 
 def brak_informacji(fakt: str) -> bool:
@@ -282,7 +351,8 @@ def problemy(oceny: list[dict], dodane: list[str]) -> list[str]:
     return out
 
 
-def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: str = "") -> str | None:
+def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: str = "",
+            zbedne: dict[str, list[str]] | None = None) -> str | None:
     """Shortest passing variant (words, then chars, then WARIANTY order).
 
     A variant that is not shorter than the original is never chosen: then the original goes out.
@@ -293,7 +363,8 @@ def wybierz(warianty: dict[str, str], wyniki: dict[str, list[str]], oryginal: st
     if not ok:
         return None
     order = {w: i for i, w in enumerate(WARIANTY)}
-    return min(ok, key=lambda w: (slowa(warianty[w]), len(warianty[w]), -order.get(w, 0)))
+    zb = zbedne or {}
+    return min(ok, key=lambda w: (bool(zb.get(w)), slowa(warianty[w]), len(warianty[w]), -order.get(w, 0)))
 
 
 def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
@@ -303,6 +374,7 @@ def braki_do_poprawy(wyniki: dict[str, list[str]]) -> list[str]:
         for r in reasons:
             kind, _, what = r.partition(": ")
             item = {
+                "zbędne": f"„{what}” (sprawa prywatna, nie dotyczy ratowania: usuń całkowicie, niczym nie zastępuj)",
                 "dodane": f"„{what}” (tego nie ma w wezwaniu, usuń)",
                 "zmieniony": f"„{what}” (zmieniłeś sens, zapisz wiernie)",
             }.get(kind, f"„{what}” (brak)")
@@ -367,12 +439,14 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
 
         async def run_fakty():
             r = await fakty(tekst)
-            await _emit(on_event, krok="fakty", faza="koniec", runda=1, s=r[1], fakty=r[0])
+            await _emit(on_event, krok="fakty", faza="koniec", runda=1, s=r[1], fakty=r[0],
+                        prywatne=r[2])
             return r
 
-        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"]) = await asyncio.gather(
+        (warianty, czasy["skracacz"]), (lista_faktow, czasy["fakty"], prywatne) = await asyncio.gather(
             run_skracacz(), run_fakty()
         )
+        zapas: tuple[str, str, int] | None = None  # best passing variant that still has private content
         if not lista_faktow or not warianty:
             reason = "Weryfikator nie wypisał faktów" if not lista_faktow else "Skracacz nic nie zwrócił"
             await _emit(on_event, krok="wybor", faza="koniec", wariant="oryginal", powod=reason)
@@ -381,8 +455,10 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
         for runda in range(1, rundy_max + 1):
             if runda > 1:
                 braki = braki_do_poprawy(poprzednie)
+                # cleanup round (variant was correct but had private content): list what to keep
+                tylko = lista_faktow if zapas is not None and zapas[2] == runda - 1 else None
                 await _emit(on_event, krok="skracacz", faza="start", runda=runda, braki=braki)
-                warianty, dt = await skracacz(tekst, braki)
+                warianty, dt = await skracacz(tekst, braki, tylko)
                 czasy[f"skracacz_r{runda}"] = dt
                 await _emit(on_event, krok="skracacz", faza="koniec", runda=runda, s=dt,
                             warianty=warianty)
@@ -395,16 +471,30 @@ async def skroc(tekst: str, on_event: OnEvent = None) -> WynikSkrotu:
                 oceny_all[w + suffix] = oceny[w]
                 if wyniki[w]:
                     odrzucone[w + suffix] = wyniki[w]
-            best = wybierz(warianty, wyniki, tekst)
-            if best:
+            zbedne = {w: zbedne_tresci(t, prywatne) for w, t in warianty.items()}
+            best = wybierz(warianty, wyniki, tekst, zbedne)
+            if best and (not zbedne[best] or runda == rundy_max):
                 await _emit(on_event, krok="wybor", faza="koniec", runda=runda, wariant=best,
-                            skrot=warianty[best])
+                            skrot=warianty[best], zbedne=zbedne[best])
                 return done(WynikSkrotu(
                     oryginal=tekst, skrot=warianty[best], wariant=best, fakty=lista_faktow,
                     oceny=oceny_all, odrzucone=odrzucone, runda=runda, czasy=czasy,
                 ))
-            poprzednie = wyniki
+            if best:
+                # correct, but carries private content (YouTube...): keep it, ask for a cleaner one
+                if zapas is None or slowa(warianty[best]) < slowa(zapas[1]):
+                    zapas = (best, warianty[best], runda)
+                poprzednie = {w: [f"zbędne: {p}" for p in zbedne[w]] for w in warianty}
+            else:
+                poprzednie = wyniki
 
+        if zapas:
+            best, skrot_zapas, runda_zapas = zapas
+            await _emit(on_event, krok="wybor", faza="koniec", runda=runda, wariant=best, skrot=skrot_zapas)
+            return done(WynikSkrotu(
+                oryginal=tekst, skrot=skrot_zapas, wariant=best, fakty=lista_faktow,
+                oceny=oceny_all, odrzucone=odrzucone, runda=runda_zapas, czasy=czasy,
+            ))
         await _emit(on_event, krok="wybor", faza="koniec", runda=runda, wariant="oryginal",
                     powod=f"żaden wariant nie przeszedł po {runda} rundach")
         return done(_oryginal(tekst, lista_faktow, oceny_all, odrzucone, runda, czasy))
