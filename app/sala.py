@@ -479,12 +479,12 @@ with c_op:
                 zatwierdz()
                 st.rerun()
 
-    with st.container(height=250, border=False):
+    with st.container(height=210 if ss.op else "content", border=False):
         for msg in ss.op:
             avatar = {"ty": ":material/support_agent:", "agent": ":material/smart_toy:", "system": ":material/check_circle:"}[msg["rola"]]
             with st.chat_message("user" if msg["rola"] == "ty" else "assistant", avatar=avatar):
                 st.markdown(msg["tekst"])
-    zdanie = st.chat_input("Napisz do centrali, np. odpowiedz jako pogotowie: karetka za 10 minut", key="op_in")
+    zdanie = st.chat_input("Wciel się w operatora ratunkowego i zarządzaj zdarzeniami…", key="op_in")
     if zdanie:
         with c_flow:
             operator_pisze(zdanie, na_zywo)
