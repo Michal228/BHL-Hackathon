@@ -14,7 +14,7 @@ Ręczne polskie tłumaczenia tych samych 50 wiadomości znajdują się w `data/p
 
 `data/fakty_50.jsonl` zawiera ręcznie przygotowane listy faktów dla 50 wiadomości. Te same listy są w polu `fakty` pliku `data/pl_wezwania.jsonl`; nie pochodzą z modelu. Trzeba je jeszcze poddać niezależnemu przeglądowi przed traktowaniem jako złoty standard, zwłaszcza w niejednoznacznych źródłach. Pierwszych 40 ID tworzy zbiór treningowy, a ostatnich 10 pozostaje odłożonych. `scripts/build_corpus.py` dopisuje tylko skróty z pomiaru oznaczone jako zweryfikowane i pochodzące z pierwszych 40 ID; nie miesza tekstów odłożonych z korpusem treningowym.
 
-`resources/ac_model.json` jest statyczną tablicą 256 częstości bajtów UTF-8 dla obecnego kodera arytmetycznego (`static-byte-v1`). Jest trenowana z `data/korpus/train.txt`. Nie jest modelem LLM, modelem słów ani bigramów planowanym w specyfikacji. Wyniki byte-modelu i wynik LLM są raportowane osobno.
+`resources/ac_model_v1.json` to model kodera arytmetycznego używany przez węzeł i centralę (`ac_model` i `ac_model_sha` w `config.yaml`). Zawiera słowa, bigramy i kontekst bajtów wytrenowane na korpusie `data/korpus/train.txt` (`eval/kompresja.py`, format w [docs/ac_model_format.md](docs/ac_model_format.md)). Teksty testowe porównania koderów są rozłączne z korpusem. Starszy model `resources/ac_model.json` (`static-byte-v1`, 256 częstości bajtów) obsługuje tylko prototyp `sedno.local_demo` i panel pomiarów. Wyniki obu modeli i wynik LLM są raportowane osobno.
 
 ## Ślepy test
 

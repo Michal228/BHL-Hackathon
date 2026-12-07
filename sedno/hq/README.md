@@ -57,8 +57,8 @@ zużywa kursora nowych zdarzeń i pokazuje jeden wiersz na zgłoszenie.
 | „kto gdzie jedzie”, „gdzie jedzie policja?” | tablica sytuacji (cała albo dla jednej służby) |
 | „ile czeka na decyzję?”, „ile ma straż?” | liczby prosto z bazy, nie z modelu |
 | „co z respiratorem na Oboźnej?” | odpowiedź Agenta Operatora oparta wyłącznie na tablicy, z dosłownym cytatem zgłoszenia |
-
 | „odpowiedz: karetka za 10 minut”, „odpowiedz jako policja: …” | odpowiedź do węzła przez Skracacz i Weryfikator, z podglądem i zgodą |
+| „zakończ 3”, „zamknij interwencję 3” | interwencja zakończona: sprawa znika z aktywnej kolejki, historia zostaje w bazie |
 
 ## Kontekst w bazie
 
